@@ -1,0 +1,77 @@
+# The whole system on one machine, laid out the way it would be deployed: a global control plane in front,
+# one EMR API per region with its own data volume, and the gateway and Business Central behind.
+#   docker compose run --rm import      # once: load Synthea data (mounted from ../synthea) into the three regions
+#   docker compose up                   # then open http://localhost:4000
+# See deploy/AZURE.md for how this maps to Azure.
+
+x-app: &app
+  build: .
+  image: emblaemr
+  restart: unless-stopped
+
+services:
+  control:
+    <<: *app
+    command: node control/src/server.js
+    ports: ["4000:4000"]
+    environment:
+      CONTROL_DATA: /data
+      API_URL_US: http://api-us:4001
+      API_URL_EU: http://api-eu:4002
+      API_URL_AU: http://api-au:4003
+    volumes: [control-data:/data]
+
+  api-us: &api
+    <<: *app
+    command: node server/src/server.js --region us
+    environment:
+      EMR_DATA: /data
+      CONTROL_URL: http://control:4000
+      GATEWAY_URL: http://gateway:4200
+    volumes: [emr-us:/data/us]
+  api-eu:
+    <<: *api
+    command: node server/src/server.js --region eu
+    volumes: [emr-eu:/data/eu]
+  api-au:
+    <<: *api
+    command: node server/src/server.js --region au
+    volumes: [emr-au:/data/au]
+
+  gateway:
+    <<: *app
+    command: node gateway/src/server.js
+    environment:
+      BC_URL: http://bc:4100
+      EMR_US_URL: http://api-us:4001
+      EMR_EU_URL: http://api-eu:4002
+      EMR_AU_URL: http://api-au:4003
+
+  bc:
+    <<: *app
+    command: node bc/src/server.js
+    environment:
+      BC_DB: /data/bc.db
+    volumes: [bc-data:/data]
+
+  # One-off: docker compose run --rm import
+  import:
+    <<: *app
+    profiles: [tools]
+    restart: "no"
+    command: node server/src/import.js
+    environment:
+      EMR_DATA: /data
+      SYNTHEA_DIR: /synthea
+    volumes:
+      - ../synthea:/synthea:ro
+      - emr-us:/data/us
+      - emr-eu:/data/eu
+      - emr-au:/data/au
+
+volumes:
+  control-data:
+  emr-us:
+  emr-eu:
+  emr-au:
+  bc-data:

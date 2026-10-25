@@ -1,0 +1,270 @@
+import { Fragment, useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Link, useParams } from 'react-router';
+import { postJson, useApi, usePolling } from '../api';
+import { Card, MessagePill, Status, StatusPill } from '../components';
+import { MESSAGE_LABEL, ORDER_FLOW, STATUS_LABEL, TYPE_LABEL, date, dateTime, money } from '../format';
+import { useSession } from '../session';
+import type { BcJob, Order, OrderType } from '../types';
+
+// Typical measurements a CPO takes for each kind of device. Free text is allowed too.
+const MEASUREMENT_PRESETS: Record<OrderType, { name: string; unit: string }[]> = {
+  prosthesis: [
+    { name: 'Residual limb length', unit: 'cm' },
+    { name: 'Residual limb circumference, proximal', unit: 'cm' },
+    { name: 'Residual limb circumference, distal', unit: 'cm' },
+    { name: 'Sound-side foot length', unit: 'cm' },
+    { name: 'Body weight', unit: 'kg' },
+  ],
+  orthosis: [
+    { name: 'Cobb angle', unit: '°' },
+    { name: 'Chest circumference', unit: 'cm' },
+    { name: 'Waist circumference', unit: 'cm' },
+    { name: 'Hip circumference', unit: 'cm' },
+    { name: 'Height', unit: 'cm' },
+  ],
+};
+
+export default function OrderDetail() {
+  const { id } = useParams();
+  const { can } = useSession();
+  const { data: o, error, loading, setData, reload } = useApi<Order>(`/orders/${id}`);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [note, setNote] = useState('');
+
+  // Follow the integration while it is still working on this order (messages queued, or invoicing in BC to come).
+  const inFlight = !!o && (o.erp.messages.some((m) => m.status === 'pending')
+    || (o.erp.messages.length > 0 && o.status === 'delivered' && !o.events.some((e) => e.type === 'erp' && e.note?.includes('invoiced'))));
+  const poll = useCallback(() => inFlight && reload(), [inFlight, reload]);
+  usePolling(poll, 2000);
+
+  if (!o) return <Status error={error} loading={loading} />;
+
+  const closed = o.status === 'delivered' || o.status === 'cancelled';
+  const editable = !closed && can('orders.write');
+  const next = closed ? null : ORDER_FLOW[ORDER_FLOW.indexOf(o.status) + 1];
+
+  async function act(path: string, body: unknown) {
+    setBusy(true);
+    setActionError(null);
+    try {
+      setData(await postJson<Order>(`/orders/${o!.id}${path}`, body));
+      return true;
+    } catch (e) {
+      setActionError((e as Error).message);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const move = async (status: string) => {
+    if (status === 'cancelled' && !confirm(`Cancel ${o.orderNo}?`)) return;
+    if (await act('/status', { status, note: note.trim() || undefined })) setNote('');
+  };
+
+  return (
+    <>
+      <Link to="/orders" className="back">← Orders</Link>
+      <header className="chart-header">
+        <div>
+          <h1>
+            <span className="mono">{o.orderNo}</span> · {TYPE_LABEL[o.type]}
+            <StatusPill status={o.status} />
+          </h1>
+          <div className="facts">
+            <span><b>Patient</b> <Link to={`/patients/${o.patientId}/orders`}>{o.patientName}</Link></span>
+            {o.side && <span><b>Side</b> {o.side}</span>}
+            <span><b>Diagnosis</b> {o.diagnosis ?? '—'}{o.diagnosisCode && <span className="muted mono"> {o.diagnosisCode}</span>}</span>
+            <span><b>Practitioner</b> {o.practitioner ?? '—'}</span>
+            <span><b>Payer</b> {o.payer}</span>
+            <span><b>Created</b> {date(o.createdAt)}</span>
+          </div>
+          {o.notes && <p className="notes">{o.notes}</p>}
+        </div>
+      </header>
+
+      <ol className="stepper">
+        {ORDER_FLOW.map((s, i) => {
+          const at = ORDER_FLOW.indexOf(o.status);
+          const state = o.status === 'cancelled' ? '' : i < at || o.status === 'delivered' ? 'done' : i === at ? 'current' : '';
+          return <li key={s} className={state}>{STATUS_LABEL[s]}</li>;
+        })}
+      </ol>
+
+      {editable && (
+        <div className="actions">
+          <input placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
+          {next && (
+            <button className="primary" disabled={busy} onClick={() => move(next)}>
+              Move to {STATUS_LABEL[next]}
+            </button>
+          )}
+          <button className="danger" disabled={busy} onClick={() => move('cancelled')}>Cancel order</button>
+        </div>
+      )}
+      {actionError && <p className="error">{actionError}</p>}
+
+      <div className="columns order-columns">
+        <Card title="Items">
+          <table className="grid compact">
+            <thead><tr><th>Item</th><th>HCPCS</th><th className="num">Qty</th><th className="num">Price</th><th className="num">Total</th></tr></thead>
+            <tbody>
+              {o.items.map((i) => (
+                <tr key={i.id}>
+                  <td>{i.name}<div className="muted small">{i.itemNo} · {i.category}</div></td>
+                  <td className="mono">{i.hcpcs}</td>
+                  <td className="num">{i.qty}</td>
+                  <td className="num">{money(i.unitPrice)}</td>
+                  <td className="num">{money(i.lineTotal)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <dl className="totals">
+            <dt>Total</dt><dd>{money(o.financials.total)}</dd>
+            <dt>Insurance estimate ({Math.round(o.financials.insuranceShare * 100)}%)</dt><dd>{money(o.financials.insuranceEstimate)}</dd>
+            <dt>Patient estimate</dt><dd>{money(o.financials.patientEstimate)}</dd>
+          </dl>
+          <p className="muted small">In regions that allow it, these go to Business Central on delivery as a reimbursement (insurer) and a co-payment invoice (patient).</p>
+        </Card>
+
+        <Card title="Measurements">
+          {o.measurements.length ? (
+            <ul className="plain">
+              {o.measurements.map((m) => (
+                <li key={m.id}><b>{m.name}</b>: {m.value} {m.unit} <span className="muted">{dateTime(m.measuredAt)}</span></li>
+              ))}
+            </ul>
+          ) : <p className="muted">No measurements yet.</p>}
+          {editable && <MeasurementForm type={o.type} busy={busy} onSubmit={(m) => act('/measurements', m)} />}
+        </Card>
+
+        <Card title="History">
+          <ul className="timeline">
+            {[...o.events].reverse().map((e) => (
+              <li key={e.id}>
+                <span className="muted small">{dateTime(e.at)}</span>
+                <div>
+                  {e.type === 'created' && <>Order created as <b>{STATUS_LABEL[e.status!]}</b></>}
+                  {e.type === 'status' && <>Status → <b>{STATUS_LABEL[e.status!]}</b></>}
+                  {e.type === 'measurement' && <>Measurement</>}
+                  {e.type === 'erp' && <>Business Central</>}
+                  {e.note && <span className="muted"> · {e.note}</span>}
+                  {e.actor && <div className="muted small">by {e.actor}</div>}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      </div>
+
+      <BusinessCentral order={o} canRetry={can('integration.manage')} onRetry={async (msgId) => {
+        try {
+          await postJson(`/integration/outbox/${msgId}/retry`, {});
+          reload();
+        } catch (e) {
+          setActionError((e as Error).message);
+        }
+      }} />
+    </>
+  );
+}
+
+function BusinessCentral({ order, canRetry, onRetry }: { order: Order; canRetry: boolean; onRetry: (messageId: number) => void }) {
+  const { jobNo, messages } = order.erp;
+  const job = useApi<BcJob>(jobNo ? `/integration/bc/jobs/${jobNo}` : null);
+  const lastEvent = order.events.at(-1)?.id;
+  const reloadJob = job.reload;
+  // Refetch the BC job whenever the order's history moves on.
+  useEffect(() => {
+    if (jobNo) reloadJob();
+  }, [lastEvent, jobNo, reloadJob]);
+
+  return (
+    <Card title={`Business Central${jobNo ? ` · Job ${jobNo}` : ''}`}>
+      {!messages.length && <p className="muted">Nothing sent to Business Central for this order.</p>}
+      <div className="columns">
+        {!!messages.length && (
+          <div>
+            <h4>Messages</h4>
+            <table className="grid compact">
+              <thead><tr><th>BC API</th><th>Status</th><th className="num">Attempts</th><th>Result / error</th><th></th></tr></thead>
+              <tbody>
+                {messages.map((m) => (
+                  <tr key={m.id}>
+                    <td>{MESSAGE_LABEL[m.kind] ?? m.kind}<div className="muted small mono">{String(m.payload.itemNo ?? '')}</div></td>
+                    <td><MessagePill status={m.status} /></td>
+                    <td className="num">{m.attempts}</td>
+                    <td className={m.lastError ? 'error' : ''}>{m.result ?? m.lastError}</td>
+                    <td>{m.status === 'failed' && canRetry && <button onClick={() => onRetry(m.id)}>Retry</button>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {jobNo && (
+          <div>
+            <h4>The job in BC {job.data && <span className="pill">{job.data.status}</span>}</h4>
+            <Status {...job} />
+            {job.data && (
+              <>
+                <table className="grid compact">
+                  <thead><tr><th>Item usage</th><th>Serial No.</th><th className="num">Qty</th><th className="num">Amount</th></tr></thead>
+                  <tbody>
+                    {job.data.itemUsage.map((u) => (
+                      <tr key={u.id}><td>{u.itemNo}</td><td className="mono small">{u.serialNo ?? '—'}</td><td className="num">{u.quantity}</td><td className="num">{money(u.amount)}</td></tr>
+                    ))}
+                    {!job.data.itemUsage.length && <tr><td colSpan={4} className="muted">None posted yet</td></tr>}
+                  </tbody>
+                </table>
+                <dl className="totals">
+                  {job.data.planningLines.map((l) => (
+                    <Fragment key={l.id}>
+                      <dt>{l.lineType === 'reimbursement' ? 'Reimbursement' : 'Co-payment'} · {l.billTo}{l.invoiceNo && <span className="mono"> · {l.invoiceNo}</span>}</dt>
+                      <dd>{money(l.amount)}</dd>
+                    </Fragment>
+                  ))}
+                  <dt>Invoiced</dt><dd>{money(job.data.totals.invoiced)} of {money(job.data.totals.billable)}</dd>
+                </dl>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+function MeasurementForm({ type, busy, onSubmit }: {
+  type: OrderType;
+  busy: boolean;
+  onSubmit: (m: { name: string; value: string; unit: string }) => Promise<boolean>;
+}) {
+  const presets = MEASUREMENT_PRESETS[type];
+  const [name, setName] = useState(presets[0].name);
+  const [value, setValue] = useState('');
+  const [unit, setUnit] = useState(presets[0].unit);
+
+  const pick = (n: string) => {
+    setName(n);
+    const p = presets.find((x) => x.name === n);
+    if (p) setUnit(p.unit);
+  };
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (await onSubmit({ name, value, unit })) setValue('');
+  }
+
+  return (
+    <form className="inline-form" onSubmit={submit}>
+      <input list={`presets-${type}`} value={name} onChange={(e) => pick(e.target.value)} placeholder="Measurement" required />
+      <datalist id={`presets-${type}`}>{presets.map((p) => <option key={p.name} value={p.name} />)}</datalist>
+      <input className="short" value={value} onChange={(e) => setValue(e.target.value)} placeholder="Value" required />
+      <input className="short" value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="Unit" />
+      <button disabled={busy}>Add</button>
+    </form>
+  );
+}

@@ -1,0 +1,146 @@
+import { useMemo, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router';
+import { postJson, useApi } from '../api';
+import { Card, OrderTable, Status } from '../components';
+import { TYPE_LABEL, money } from '../format';
+import { useSession } from '../session';
+import type { CatalogItem, Condition, Order, OrderSummary, OrderType, Tag } from '../types';
+
+const SIDES = ['', 'Left', 'Right', 'Bilateral'];
+
+export default function PatientOrders({ id, tags }: { id: string; tags: Tag[] }) {
+  const { can } = useSession();
+  const orders = useApi<OrderSummary[]>(`/patients/${id}/orders`);
+  const [creating, setCreating] = useState(false);
+
+  return (
+    <>
+      <div className="toolbar">
+        {!creating && can('orders.write') && <button className="primary" onClick={() => setCreating(true)}>New order</button>}
+        {orders.data && <span className="muted">{orders.data.length} orders</span>}
+      </div>
+      {creating && <NewOrder patientId={id} tags={tags} onCancel={() => setCreating(false)} />}
+      <Status {...orders} />
+      {orders.data && (orders.data.length
+        ? <OrderTable orders={orders.data} showPatient={false} />
+        : !creating && <p className="muted">No orders for this patient.</p>)}
+    </>
+  );
+}
+
+function NewOrder({ patientId, tags, onCancel }: { patientId: string; tags: Tag[]; onCancel: () => void }) {
+  const navigate = useNavigate();
+  const catalog = useApi<CatalogItem[]>('/catalog');
+  const conditions = useApi<Condition[]>(`/patients/${patientId}/conditions`);
+
+  const [type, setType] = useState<OrderType>(tags.includes('amputation') ? 'prosthesis' : 'orthosis');
+  const [side, setSide] = useState('');
+  const [diagnosisCode, setDiagnosisCode] = useState('');
+  const [practitioner, setPractitioner] = useState('');
+  const [notes, setNotes] = useState('');
+  const [qty, setQty] = useState<Record<string, number>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // O&P-relevant diagnoses first, then the rest; one entry per SNOMED code.
+  const diagnoses = useMemo(() => {
+    const seen = new Set<string>();
+    const unique = (conditions.data ?? []).filter((c) => !seen.has(c.code) && seen.add(c.code));
+    return [...unique.filter((c) => c.tag), ...unique.filter((c) => !c.tag && !c.description.includes('(finding)'))];
+  }, [conditions.data]);
+  const diagnosis = diagnoses.find((c) => c.code === diagnosisCode);
+
+  const items = catalog.data?.filter((i) => i.type === type) ?? [];
+  const lines = items.filter((i) => qty[i.itemNo] > 0);
+  const total = lines.reduce((s, i) => s + i.unitPrice * qty[i.itemNo], 0);
+
+  const changeType = (t: OrderType) => {
+    setType(t);
+    setQty({});
+  };
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const order = await postJson<Order>(`/patients/${patientId}/orders`, {
+        type,
+        side: side || undefined,
+        diagnosisCode: diagnosis?.code,
+        diagnosis: diagnosis?.description,
+        practitioner: practitioner.trim() || undefined,
+        notes: notes.trim() || undefined,
+        items: lines.map((i) => ({ itemNo: i.itemNo, qty: qty[i.itemNo] })),
+      });
+      navigate(`/orders/${order.id}`);
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card title="New order">
+      <form className="order-form" onSubmit={submit}>
+        <div className="fields">
+          <label>Type
+            <select value={type} onChange={(e) => changeType(e.target.value as OrderType)}>
+              {(Object.keys(TYPE_LABEL) as OrderType[]).map((t) => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}
+            </select>
+          </label>
+          <label>Side
+            <select value={side} onChange={(e) => setSide(e.target.value)}>
+              {SIDES.map((s) => <option key={s} value={s}>{s || '—'}</option>)}
+            </select>
+          </label>
+          <label className="wide">Diagnosis
+            <select value={diagnosisCode} onChange={(e) => setDiagnosisCode(e.target.value)}>
+              <option value="">—</option>
+              {diagnoses.map((c) => <option key={c.code} value={c.code}>{c.description}{c.tag ? ' ★' : ''}</option>)}
+            </select>
+          </label>
+          <label>Practitioner
+            <input value={practitioner} onChange={(e) => setPractitioner(e.target.value)} placeholder="e.g. J. Doe, CPO" />
+          </label>
+          <label className="wide">Notes
+            <input value={notes} onChange={(e) => setNotes(e.target.value)} />
+          </label>
+        </div>
+
+        <Status {...catalog} />
+        {catalog.data && !catalog.data.length && (
+          <p className="error">The item list is empty. It comes from Business Central: check the Integration page.</p>
+        )}
+        <table className="grid compact">
+          <thead><tr><th>Item</th><th>HCPCS</th><th>Category</th><th className="num">Price</th><th className="num">In stock</th><th className="num">Qty</th></tr></thead>
+          <tbody>
+            {items.map((i) => (
+              <tr key={i.itemNo} className={qty[i.itemNo] ? 'selected' : ''}>
+                <td>{i.name}<div className="muted small">{i.itemNo}</div></td>
+                <td className="mono">{i.hcpcs}</td>
+                <td>{i.category}</td>
+                <td className="num">{money(i.unitPrice)}</td>
+                <td className={`num${i.inventory != null && (qty[i.itemNo] ?? 0) > i.inventory ? ' error' : ''}`}>{i.inventory ?? '—'}</td>
+                <td className="num">
+                  <input
+                    type="number" min={0} max={9} className="qty"
+                    value={qty[i.itemNo] ?? 0}
+                    onChange={(e) => setQty({ ...qty, [i.itemNo]: Math.max(0, Math.trunc(+e.target.value)) })}
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        <div className="actions">
+          <span><b>{lines.length}</b> item(s) · <b>{money(total)}</b></span>
+          <button type="button" onClick={onCancel} disabled={busy}>Cancel</button>
+          <button className="primary" disabled={busy || !lines.length}>Create order</button>
+        </div>
+        {error && <p className="error">{error}</p>}
+      </form>
+    </Card>
+  );
+}

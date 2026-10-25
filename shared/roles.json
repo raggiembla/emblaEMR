@@ -1,0 +1,18 @@
+{
+  "cpo": {
+    "label": "CPO (clinician)",
+    "permissions": ["patients.read", "clinical.read", "orders.read", "orders.write", "billing.read"]
+  },
+  "front_desk": {
+    "label": "Front desk",
+    "permissions": ["patients.read", "orders.read"]
+  },
+  "billing": {
+    "label": "Billing",
+    "permissions": ["patients.read", "orders.read", "billing.read", "integration.read", "integration.manage"]
+  },
+  "admin": {
+    "label": "Clinic admin",
+    "permissions": ["users.read", "audit.read", "integration.read"]
+  }
+}

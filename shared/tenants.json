@@ -1,0 +1,6 @@
+[
+  { "id": "us-boston", "name": "Embla Clinic Boston", "region": "us" },
+  { "id": "us-worcester", "name": "Embla Clinic Worcester", "region": "us" },
+  { "id": "eu-reykjavik", "name": "Embla Clinic Reykjavík", "region": "eu" },
+  { "id": "au-sydney", "name": "Embla Clinic Sydney", "region": "au" }
+]

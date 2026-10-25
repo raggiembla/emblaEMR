@@ -1,0 +1,368 @@
+// A simulated Microsoft Dynamics 365 Business Central: the slice of the Clinics Template API surface
+// (C4 model, workspace_optimized_v15.dsl) that an EMR uses. Names follow the model:
+//   ClinicCommercial API  Create Customer, Get Customers, Get Items (with inventory)
+//   Job API               Create Job, Post Item To Job, Job Reimbursement, Co-Payment Invoice, Get Job Total Amount
+//   Job Queue             Process Job Invoice (invoices completed jobs on a schedule)
+//   API Log               every inbound and outbound call
+// Callers reach it through the gateway (../gateway), never directly.
+import express from 'express';
+import path from 'node:path';
+import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { openDb } from './db.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const PORT = Number(process.env.PORT ?? 4100);
+const JOB_QUEUE_MS = Number(process.env.BC_JOB_QUEUE_MS ?? 15000);
+// BC's own subscription key, used when it calls out through the gateway (webhooks).
+const GATEWAY_KEY = process.env.BC_GATEWAY_KEY ?? 'bc-dev-key';
+
+fs.mkdirSync(path.join(here, '..', 'data'), { recursive: true });
+const db = openDb();
+
+// Failure injection, to exercise the EMR's retries. Applies to POSTs only.
+// Half the failures happen before BC does anything (503); the other half after BC has committed,
+// with a response so slow that the gateway gives up (504). The second kind is why every POST is idempotent.
+const chaos = { failureRate: Number(process.env.BC_FAILURE_RATE ?? 0) };
+
+const now = () => new Date().toISOString();
+const round = (n) => Math.round(n * 100) / 100;
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** Next number in a series, e.g. C00001, J00001, SI-00001 (BC "No. Series"). */
+function nextNo(table, prefix) {
+  const n = db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n + 1;
+  return `${prefix}${String(n).padStart(5, '0')}`;
+}
+
+function getJob(no) {
+  const job = db.prepare('SELECT * FROM jobs WHERE no = ?').get(no);
+  if (!job) throw new HttpError(404, `Job ${no} does not exist`);
+  return job;
+}
+
+function openJob(no) {
+  const job = getJob(no);
+  if (job.status !== 'Open') throw new HttpError(409, `Job ${no} is ${job.status}; only Open jobs can be posted to`);
+  return job;
+}
+
+/** Idempotency: a POST that repeats an externalId gets the record it created the first time. */
+function existing(table, externalId, res) {
+  if (!externalId) throw new HttpError(400, 'externalId is required');
+  const row = db.prepare(`SELECT * FROM ${table} WHERE external_id = ?`).get(externalId);
+  if (row) res.set('x-idempotent-replay', 'true');
+  return row;
+}
+
+function transaction(fn) {
+  db.exec('BEGIN');
+  try {
+    const result = fn();
+    db.exec('COMMIT');
+    return result;
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+}
+
+const customerJson = (c) => ({ no: c.no, externalId: c.external_id, name: c.name, address: c.address, createdAt: c.created_at });
+const jobJson = (j) => ({
+  no: j.no, externalId: j.external_id, customerNo: j.customer_no, description: j.description,
+  jobTemplate: j.job_template, status: j.status, createdAt: j.created_at, updatedAt: j.updated_at,
+});
+
+function jobDetail(no) {
+  const job = getJob(no);
+  const itemUsage = db.prepare(
+    `SELECT e.id, e.external_id AS externalId, e.item_no AS itemNo, i.description, e.qty AS quantity,
+            e.unit_price AS unitPrice, ROUND(e.qty * e.unit_price, 2) AS amount, e.serial_no AS serialNo,
+            e.location, e.posted_at AS postedAt
+     FROM job_ledger_entries e JOIN items i ON i.no = e.item_no WHERE e.job_no = ? ORDER BY e.id`,
+  ).all(no);
+  const planningLines = db.prepare(
+    `SELECT id, external_id AS externalId, line_type AS lineType, bill_to AS billTo, amount, invoice_no AS invoiceNo, created_at AS createdAt
+     FROM job_planning_lines WHERE job_no = ? ORDER BY id`,
+  ).all(no);
+  const invoices = db.prepare(
+    'SELECT no, bill_to AS billTo, amount, posted_at AS postedAt FROM sales_invoices WHERE job_no = ? ORDER BY no',
+  ).all(no);
+  const sum = (rows) => round(rows.reduce((s, r) => s + r.amount, 0));
+  return {
+    ...jobJson(job),
+    itemUsage,
+    planningLines,
+    invoices,
+    // Get Job Total Amount API
+    totals: { usage: sum(itemUsage), billable: sum(planningLines), invoiced: sum(invoices) },
+  };
+}
+
+const app = express();
+app.use(express.json());
+
+// API Log: every call, with the correlation id the gateway assigned.
+app.use((req, res, next) => {
+  const started = Date.now();
+  res.on('finish', () => {
+    if (req.path === '/health' || req.path.startsWith('/admin')) return;
+    db.prepare(
+      `INSERT INTO api_log (at, direction, method, path, status, correlation_id, consumer, duration_ms, error)
+       VALUES (?, 'in', ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(now(), req.method, req.originalUrl, res.statusCode, req.get('x-correlation-id') ?? null,
+      req.get('x-consumer') ?? null, Date.now() - started, res.locals.error ?? null);
+  });
+  next();
+});
+
+app.use((req, res, next) => {
+  if (req.method !== 'POST' || req.path.startsWith('/admin') || Math.random() >= chaos.failureRate) return next();
+  if (Math.random() < 0.5) {
+    res.locals.error = 'Injected failure before processing';
+    return res.status(503).json({ error: 'Service temporarily unavailable (injected failure)' });
+  }
+  // Commit normally, but hold the response past the gateway's timeout.
+  res.locals.error = 'Injected slow response after commit';
+  const json = res.json.bind(res);
+  res.json = (body) => {
+    setTimeout(() => json(body), 7000);
+    return res;
+  };
+  next();
+});
+
+const route = (handler) => (req, res) => {
+  try {
+    const result = handler(req, res);
+    res.status(req.method === 'POST' && !res.get('x-idempotent-replay') ? 201 : 200).json(result);
+  } catch (e) {
+    if (!(e instanceof HttpError)) console.error(e);
+    res.locals.error = e.message;
+    res.status(e.status ?? 500).json({ error: e.message });
+  }
+};
+
+app.get('/health', (_req, res) => res.json({ status: 'UP', system: 'Business Central (simulated)' }));
+
+// ---- ClinicCommercial API ----
+
+app.get('/cliniccommercial/items', route(() =>
+  db.prepare(
+    `SELECT i.no, i.description, i.item_category AS itemCategory, i.order_type AS orderType, i.hcpcs,
+            i.unit_price AS unitPrice, i.tracking, COALESCE(SUM(s.qty), 0) AS inventory
+     FROM items i LEFT JOIN item_stock s ON s.item_no = i.no GROUP BY i.no ORDER BY i.no`,
+  ).all()));
+
+app.get('/cliniccommercial/items/:no/stock', route((req) =>
+  db.prepare('SELECT location, qty AS quantity FROM item_stock WHERE item_no = ? ORDER BY location').all(req.params.no)));
+
+app.get('/cliniccommercial/customers', route(() =>
+  db.prepare('SELECT * FROM customers ORDER BY no').all().map(customerJson)));
+
+app.post('/cliniccommercial/customers', route((req, res) => {
+  const { externalId, name, address } = req.body ?? {};
+  const found = existing('customers', externalId, res);
+  if (found) return customerJson(found);
+  if (!name?.trim()) throw new HttpError(400, 'name is required');
+  const no = nextNo('customers', 'C');
+  db.prepare('INSERT INTO customers (no, external_id, name, address, created_at) VALUES (?, ?, ?, ?, ?)')
+    .run(no, externalId, name.trim(), address ?? null, now());
+  return customerJson(db.prepare('SELECT * FROM customers WHERE no = ?').get(no));
+}));
+
+// ---- Job API ----
+
+app.get('/job/jobs', route(() =>
+  db.prepare('SELECT * FROM jobs ORDER BY created_at DESC').all().map(jobJson)));
+
+app.get('/job/jobs/:no', route((req) => jobDetail(req.params.no)));
+
+app.post('/job/jobs', route((req, res) => {
+  const { externalId, customerNo, description } = req.body ?? {};
+  const found = existing('jobs', externalId, res);
+  if (found) return jobJson(found);
+  if (!db.prepare('SELECT 1 FROM customers WHERE no = ?').get(customerNo ?? '')) {
+    throw new HttpError(400, `Customer ${customerNo} does not exist`);
+  }
+  // Create Job reads the job template from WS Integration Setup.
+  const template = db.prepare("SELECT value FROM ws_integration_setup WHERE key = 'job_template'").get().value;
+  const no = nextNo('jobs', 'J');
+  const ts = now();
+  db.prepare(
+    `INSERT INTO jobs (no, external_id, customer_no, description, job_template, status, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, 'Open', ?, ?)`,
+  ).run(no, externalId, customerNo, description ?? null, template, ts, ts);
+  return jobJson(getJob(no));
+}));
+
+// Post Item To Job: a job journal line with serial tracking, which takes the item out of stock.
+app.post('/job/jobs/:no/itemUsage', route((req, res) => {
+  const { externalId, itemNo, quantity = 1, serialNo, location = 'MAIN' } = req.body ?? {};
+  const found = existing('job_ledger_entries', externalId, res);
+  if (found) return found;
+  const job = openJob(req.params.no);
+  const item = db.prepare('SELECT * FROM items WHERE no = ?').get(itemNo ?? '');
+  if (!item) throw new HttpError(400, `Item ${itemNo} does not exist`);
+  if (!Number.isInteger(quantity) || quantity < 1) throw new HttpError(400, 'quantity must be a positive integer');
+  if (item.tracking === 'serial' && !serialNo) throw new HttpError(400, `Serial No. is required for item ${itemNo}`);
+  if (item.tracking === 'serial' && quantity !== 1) throw new HttpError(400, `Serial-tracked item ${itemNo} must be posted one unit per line`);
+  const stock = db.prepare('SELECT qty FROM item_stock WHERE item_no = ? AND location = ?').get(itemNo, location)?.qty ?? 0;
+  if (stock < quantity) {
+    throw new HttpError(409, `Insufficient inventory: ${itemNo} has ${stock} at ${location}, ${quantity} needed`);
+  }
+  return transaction(() => {
+    const r = db.prepare(
+      `INSERT INTO job_ledger_entries (external_id, job_no, item_no, qty, unit_price, serial_no, location, posted_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(externalId, job.no, itemNo, quantity, item.unit_price, serialNo ?? null, location, now());
+    db.prepare('UPDATE item_stock SET qty = qty - ? WHERE item_no = ? AND location = ?').run(quantity, itemNo, location);
+    db.prepare('UPDATE jobs SET updated_at = ? WHERE no = ?').run(now(), job.no);
+    return db.prepare('SELECT * FROM job_ledger_entries WHERE id = ?').get(r.lastInsertRowid);
+  });
+}));
+
+// Job Reimbursement: a planning line for the insurer's share. Invoiced later by the Job Queue.
+app.post('/job/jobs/:no/reimbursement', route((req, res) => {
+  const { externalId, billTo, amount } = req.body ?? {};
+  const found = existing('job_planning_lines', externalId, res);
+  if (found) return found;
+  const job = openJob(req.params.no);
+  if (!billTo || !(amount > 0)) throw new HttpError(400, 'billTo and a positive amount are required');
+  const r = db.prepare(
+    `INSERT INTO job_planning_lines (external_id, job_no, line_type, bill_to, amount, created_at)
+     VALUES (?, ?, 'reimbursement', ?, ?, ?)`,
+  ).run(externalId, job.no, billTo, round(amount), now());
+  return db.prepare('SELECT * FROM job_planning_lines WHERE id = ?').get(r.lastInsertRowid);
+}));
+
+// Co-Payment Invoice: a planning line for the patient's share, invoiced to the customer at once.
+app.post('/job/jobs/:no/coPaymentInvoice', route((req, res) => {
+  const { externalId, amount } = req.body ?? {};
+  const found = existing('job_planning_lines', externalId, res);
+  if (found) return found;
+  const job = openJob(req.params.no);
+  if (!(amount > 0)) throw new HttpError(400, 'A positive amount is required');
+  return transaction(() => {
+    const invoiceNo = nextNo('sales_invoices', 'SI-');
+    db.prepare('INSERT INTO sales_invoices (no, job_no, bill_to, amount, posted_at) VALUES (?, ?, ?, ?, ?)')
+      .run(invoiceNo, job.no, job.customer_no, round(amount), now());
+    const r = db.prepare(
+      `INSERT INTO job_planning_lines (external_id, job_no, line_type, bill_to, amount, invoice_no, created_at)
+       VALUES (?, ?, 'co-payment', ?, ?, ?, ?)`,
+    ).run(externalId, job.no, job.customer_no, round(amount), invoiceNo, now());
+    return db.prepare('SELECT * FROM job_planning_lines WHERE id = ?').get(r.lastInsertRowid);
+  });
+}));
+
+// Complete Job. Idempotent: completing a completed job is not an error.
+app.post('/job/jobs/:no/complete', route((req, res) => {
+  const job = getJob(req.params.no);
+  if (job.status === 'Open') {
+    db.prepare("UPDATE jobs SET status = 'Completed', updated_at = ? WHERE no = ?").run(now(), job.no);
+  } else {
+    res.set('x-idempotent-replay', 'true');
+  }
+  return jobJson(getJob(job.no));
+}));
+
+// ---- Webhook subscriptions (like BC's /subscriptions API) ----
+
+app.get('/subscriptions', route(() =>
+  db.prepare('SELECT id, notification_url AS notificationUrl, resource, created_at AS createdAt FROM subscriptions').all()));
+
+app.post('/subscriptions', route((req, res) => {
+  const { notificationUrl, resource = 'jobs' } = req.body ?? {};
+  if (!notificationUrl) throw new HttpError(400, 'notificationUrl is required');
+  let sub = db.prepare('SELECT * FROM subscriptions WHERE notification_url = ?').get(notificationUrl);
+  if (sub) res.set('x-idempotent-replay', 'true');
+  else {
+    sub = { id: randomUUID(), notification_url: notificationUrl, resource, created_at: now() };
+    db.prepare('INSERT INTO subscriptions (id, notification_url, resource, created_at) VALUES (?, ?, ?, ?)')
+      .run(sub.id, sub.notification_url, sub.resource, sub.created_at);
+  }
+  return { id: sub.id, notificationUrl: sub.notification_url, resource: sub.resource, createdAt: sub.created_at };
+}));
+
+app.delete('/subscriptions/:id', route((req) => {
+  db.prepare('DELETE FROM subscriptions WHERE id = ?').run(req.params.id);
+  return { deleted: req.params.id };
+}));
+
+// ---- Admin (simulation only, not part of BC) ----
+
+app.get('/admin/apiLog', route((req) =>
+  db.prepare(
+    `SELECT id, at, direction, method, path, status, correlation_id AS correlationId, consumer,
+            duration_ms AS durationMs, error FROM api_log ORDER BY id DESC LIMIT ?`,
+  ).all(Math.min(Number(req.query.limit ?? 50), 500))));
+
+app.get('/admin/chaos', route(() => chaos));
+
+app.post('/admin/chaos', route((req) => {
+  const rate = Number(req.body?.failureRate);
+  if (!(rate >= 0 && rate <= 1)) throw new HttpError(400, 'failureRate must be between 0 and 1');
+  chaos.failureRate = rate;
+  return chaos;
+}));
+
+// ---- Job Queue: Process Job Invoice ----
+
+async function notify(event) {
+  const subs = db.prepare("SELECT * FROM subscriptions WHERE resource = 'jobs'").all();
+  for (const sub of subs) {
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const started = Date.now();
+      let status = null;
+      let error = null;
+      try {
+        const res = await fetch(sub.notification_url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Ocp-Apim-Subscription-Key': GATEWAY_KEY },
+          body: JSON.stringify(event),
+          signal: AbortSignal.timeout(5000),
+        });
+        status = res.status;
+        if (!res.ok) error = `HTTP ${res.status}`;
+      } catch (e) {
+        error = e.cause?.code ?? e.message;
+      }
+      db.prepare(
+        `INSERT INTO api_log (at, direction, method, path, status, correlation_id, consumer, duration_ms, error)
+         VALUES (?, 'out', 'POST', ?, ?, NULL, 'webhook', ?, ?)`,
+      ).run(now(), sub.notification_url, status, Date.now() - started, error);
+      if (!error) break;
+      await new Promise((r) => setTimeout(r, attempt * 2000));
+    }
+  }
+}
+
+function processJobInvoices() {
+  const jobs = db.prepare("SELECT * FROM jobs WHERE status = 'Completed'").all();
+  for (const job of jobs) {
+    const invoices = transaction(() => {
+      const lines = db.prepare('SELECT * FROM job_planning_lines WHERE job_no = ? AND invoice_no IS NULL').all(job.no);
+      for (const line of lines) {
+        const invoiceNo = nextNo('sales_invoices', 'SI-');
+        db.prepare('INSERT INTO sales_invoices (no, job_no, bill_to, amount, posted_at) VALUES (?, ?, ?, ?, ?)')
+          .run(invoiceNo, job.no, line.bill_to, line.amount, now());
+        db.prepare('UPDATE job_planning_lines SET invoice_no = ? WHERE id = ?').run(invoiceNo, line.id);
+      }
+      db.prepare("UPDATE jobs SET status = 'Invoiced', updated_at = ? WHERE no = ?").run(now(), job.no);
+      return db.prepare('SELECT no, bill_to AS billTo, amount FROM sales_invoices WHERE job_no = ? ORDER BY no').all(job.no);
+    });
+    console.log(`Job Queue: invoiced ${job.no} (${invoices.length} invoice(s))`);
+    notify({ resource: 'jobs', changeType: 'invoiced', jobNo: job.no, externalId: job.external_id, invoices, at: now() });
+  }
+}
+
+setInterval(processJobInvoices, JOB_QUEUE_MS);
+
+app.listen(PORT, () => console.log(`Business Central (simulated) on http://localhost:${PORT}`));

@@ -1,0 +1,18 @@
+{
+  "name": "embla-emr-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "import": "node src/import.js",
+    "dev:us": "node --watch src/server.js --region us",
+    "dev:eu": "node --watch src/server.js --region eu",
+    "dev:au": "node --watch src/server.js --region au",
+    "start": "node src/server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "csv-parse": "^5.6.0",
+    "express": "^5.1.0"
+  }
+}

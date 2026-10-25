@@ -1,0 +1,194 @@
+import { randomUUID } from 'node:crypto';
+import { CLOSED_STATUSES, ORDER_STATUSES, ORDER_TYPES } from './schema.js';
+import { audit } from './audit.js';
+import { requirePermission } from './auth.js';
+import { cleanName } from './op.js';
+
+// Share of an order the insurer is expected to pay. A flat placeholder; in reality it depends on the
+// payer, the HCPCS code and the plan.
+const INSURANCE_SHARE = 0.8;
+
+const now = () => new Date().toISOString();
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function registerOrderRoutes(app, db, integration) {
+  const payerFor = (patientId) =>
+    db.prepare(
+      `SELECT pay.NAME AS name FROM encounters e JOIN payers pay ON pay.Id = e.PAYER
+       WHERE e.PATIENT = ? ORDER BY e.START DESC LIMIT 1`,
+    ).get(patientId)?.name ?? 'NO_INSURANCE';
+
+  const logEvent = (orderId, type, status, note, actor) =>
+    db.prepare('INSERT INTO order_events (order_id, at, type, status, note, actor) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(orderId, now(), type, status ?? null, note ?? null, actor ?? null);
+
+  /** An order of the user's clinic. Orders of other clinics are "not found". */
+  function loadOrder(id, tenantId) {
+    const o = db.prepare(
+      `SELECT o.*, p.FIRST AS first, p.LAST AS last FROM orders o
+       LEFT JOIN patients p ON p.Id = o.patient_id WHERE o.id = ? AND o.tenant_id = ?`,
+    ).get(id, tenantId);
+    if (!o) throw new HttpError(404, 'Order not found');
+    const items = db.prepare(
+      `SELECT oi.id, oi.item_no AS itemNo, c.name, c.hcpcs, c.category, c.tracking, oi.qty, oi.unit_price AS unitPrice,
+              ROUND(oi.qty * oi.unit_price, 2) AS lineTotal
+       FROM order_items oi JOIN catalog_items c ON c.item_no = oi.item_no WHERE oi.order_id = ? ORDER BY oi.id`,
+    ).all(id);
+    const payer = payerFor(o.patient_id);
+    const share = payer === 'NO_INSURANCE' ? 0 : INSURANCE_SHARE;
+    const total = +items.reduce((s, i) => s + i.lineTotal, 0).toFixed(2);
+    return {
+      ...summary(o),
+      notes: o.notes,
+      payer,
+      items,
+      financials: {
+        total,
+        insuranceEstimate: +(total * share).toFixed(2),
+        patientEstimate: +(total * (1 - share)).toFixed(2),
+        insuranceShare: share,
+      },
+      measurements: db.prepare(
+        'SELECT id, name, value, unit, measured_at AS measuredAt FROM order_measurements WHERE order_id = ? ORDER BY id',
+      ).all(id),
+      events: db.prepare('SELECT id, at, type, status, note, actor FROM order_events WHERE order_id = ? ORDER BY id').all(id),
+      erp: integration.forOrder(id),
+    };
+  }
+
+  const summary = (o) => ({
+    id: o.id,
+    orderNo: o.order_no,
+    patientId: o.patient_id,
+    patientName: `${cleanName(o.last)}, ${cleanName(o.first)}`,
+    type: o.order_type,
+    side: o.side,
+    diagnosisCode: o.diagnosis_code,
+    diagnosis: o.diagnosis,
+    practitioner: o.practitioner,
+    status: o.status,
+    createdAt: o.created_at,
+    updatedAt: o.updated_at,
+  });
+
+  const route = (handler) => (req, res) => {
+    try {
+      const result = handler(req, res);
+      res.status(req.method === 'POST' ? 201 : 200).json(result);
+    } catch (e) {
+      if (!(e instanceof HttpError)) console.error(e);
+      res.status(e.status ?? 500).json({ error: e.message });
+    }
+  };
+
+  /** Audits an order request. The patient id comes from the order, so it is looked up first. */
+  const auditOrder = (req, res, next) => {
+    const o = db.prepare('SELECT patient_id FROM orders WHERE id = ? AND tenant_id = ?').get(req.params.id, req.user.tenantId);
+    audit(res, { resourceType: 'Order', resourceId: req.params.id, patientId: o?.patient_id });
+    next();
+  };
+
+  app.get('/api/catalog', requirePermission('orders.read'), route((req) => {
+    const type = req.query.type?.toString();
+    return db.prepare(
+      `SELECT item_no AS itemNo, name, category, order_type AS type, hcpcs, unit_price AS unitPrice, inventory, tracking
+       FROM catalog_items ${type ? 'WHERE order_type = ?' : ''} ORDER BY item_no`,
+    ).all(...(type ? [type] : []));
+  }));
+
+  app.get('/api/orders', requirePermission('orders.read'), route((req, res) => {
+    audit(res, { resourceType: 'Order', action: 'search' });
+    const open = req.query.open === 'true';
+    const rows = db.prepare(
+      `SELECT o.*, p.FIRST AS first, p.LAST AS last FROM orders o LEFT JOIN patients p ON p.Id = o.patient_id
+       WHERE o.tenant_id = ? ${open ? `AND o.status NOT IN (${CLOSED_STATUSES.map(() => '?').join(',')})` : ''}
+       ORDER BY o.updated_at DESC`,
+    ).all(req.user.tenantId, ...(open ? CLOSED_STATUSES : []));
+    return rows.map(summary);
+  }));
+
+  // The patient has already been checked against the user's clinic (server.js).
+  app.get('/api/patients/:id/orders', requirePermission('orders.read'), route((req) =>
+    db.prepare(
+      `SELECT o.*, p.FIRST AS first, p.LAST AS last FROM orders o LEFT JOIN patients p ON p.Id = o.patient_id
+       WHERE o.patient_id = ? AND o.tenant_id = ? ORDER BY o.created_at DESC`,
+    ).all(req.params.id, req.user.tenantId).map(summary)));
+
+  app.post('/api/patients/:id/orders', requirePermission('orders.write'), route((req, res) => {
+    const { type, side, diagnosisCode, diagnosis, practitioner, notes, items = [] } = req.body ?? {};
+    if (!ORDER_TYPES.includes(type)) throw new HttpError(400, `type must be one of ${ORDER_TYPES.join(', ')}`);
+    if (!items.length) throw new HttpError(400, 'An order needs at least one item');
+
+    const price = db.prepare('SELECT unit_price, order_type FROM catalog_items WHERE item_no = ?');
+    const lines = items.map(({ itemNo, qty = 1 }) => {
+      const item = price.get(itemNo);
+      if (!item) throw new HttpError(400, `Unknown item ${itemNo}`);
+      if (item.order_type !== type) throw new HttpError(400, `Item ${itemNo} is not a ${type} item`);
+      if (!Number.isInteger(qty) || qty < 1) throw new HttpError(400, `Invalid quantity for ${itemNo}`);
+      return { itemNo, qty, unitPrice: item.unit_price };
+    });
+
+    const id = randomUUID();
+    audit(res, { resourceType: 'Order', action: 'create', resourceId: id });
+    const n = db.prepare('SELECT COUNT(*) AS n FROM orders').get().n + 1;
+    const orderNo = `ORD-${String(n).padStart(5, '0')}`;
+    const ts = now();
+    db.exec('BEGIN');
+    try {
+      db.prepare(
+        `INSERT INTO orders (id, order_no, tenant_id, patient_id, order_type, side, diagnosis_code, diagnosis, practitioner, notes, status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(id, orderNo, req.user.tenantId, req.params.id, type, side ?? null, diagnosisCode ?? null, diagnosis ?? null,
+        practitioner || req.user.name, notes ?? null, ORDER_STATUSES[0], ts, ts);
+      const insertItem = db.prepare('INSERT INTO order_items (order_id, item_no, qty, unit_price) VALUES (?, ?, ?, ?)');
+      for (const l of lines) insertItem.run(id, l.itemNo, l.qty, l.unitPrice);
+      logEvent(id, 'created', ORDER_STATUSES[0], `${lines.length} item(s)`, req.user.email);
+      integration.orderCreated({ id, orderNo, patientId: req.params.id, type });
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+    return loadOrder(id, req.user.tenantId);
+  }));
+
+  app.get('/api/orders/:id', auditOrder, requirePermission('orders.read'), route((req) => loadOrder(req.params.id, req.user.tenantId)));
+
+  app.post('/api/orders/:id/status', auditOrder, requirePermission('orders.write'), route((req) => {
+    const order = loadOrder(req.params.id, req.user.tenantId);
+    const { status, note } = req.body ?? {};
+    if (CLOSED_STATUSES.includes(order.status)) throw new HttpError(409, `Order is already ${order.status}`);
+    const next = ORDER_STATUSES[ORDER_STATUSES.indexOf(order.status) + 1];
+    if (status !== next && status !== 'cancelled') {
+      throw new HttpError(409, `From ${order.status} the order can move to ${next} or cancelled`);
+    }
+    db.exec('BEGIN');
+    try {
+      db.prepare('UPDATE orders SET status = ?, updated_at = ? WHERE id = ?').run(status, now(), order.id);
+      logEvent(order.id, 'status', status, note, req.user.email);
+      if (status === 'delivered') integration.orderDelivered(loadOrder(order.id, req.user.tenantId));
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+    return loadOrder(order.id, req.user.tenantId);
+  }));
+
+  app.post('/api/orders/:id/measurements', auditOrder, requirePermission('orders.write'), route((req) => {
+    const order = loadOrder(req.params.id, req.user.tenantId);
+    const { name, value, unit } = req.body ?? {};
+    if (!name?.trim() || value === undefined || value === '') throw new HttpError(400, 'name and value are required');
+    db.prepare('INSERT INTO order_measurements (order_id, name, value, unit, measured_at) VALUES (?, ?, ?, ?, ?)')
+      .run(order.id, name.trim(), String(value), unit ?? null, now());
+    db.prepare('UPDATE orders SET updated_at = ? WHERE id = ?').run(now(), order.id);
+    logEvent(order.id, 'measurement', null, `${name.trim()}: ${value}${unit ? ` ${unit}` : ''}`, req.user.email);
+    return loadOrder(order.id, req.user.tenantId);
+  }));
+}

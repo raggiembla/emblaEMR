@@ -1,0 +1,14 @@
+{
+  "name": "embla-emr-bc",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Simulated Business Central: the Clinics Template Job and ClinicCommercial APIs.",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0"
+  }
+}

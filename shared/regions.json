@@ -1,0 +1,20 @@
+{
+  "us": {
+    "name": "United States",
+    "apiUrl": "http://localhost:4001",
+    "erpPatientData": true,
+    "policy": "Patient data may be sent to Business Central (US) for billing: name and address only."
+  },
+  "eu": {
+    "name": "European Union",
+    "apiUrl": "http://localhost:4002",
+    "erpPatientData": false,
+    "policy": "Patient data stays in the EU (GDPR). No ERP in the EU region yet, so jobs are not sent; the item list is."
+  },
+  "au": {
+    "name": "Australia",
+    "apiUrl": "http://localhost:4003",
+    "erpPatientData": false,
+    "policy": "Patient data stays in Australia (Privacy Act). No ERP in the AU region yet, so jobs are not sent; the item list is."
+  }
+}

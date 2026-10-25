@@ -1,0 +1,5 @@
+**/node_modules
+**/dist
+server/data
+bc/data
+control/data
