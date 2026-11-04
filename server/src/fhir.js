@@ -33,7 +33,7 @@ function bundle(req, resources) {
     resourceType: 'Bundle',
     type: 'searchset',
     total: resources.length,
-    link: [{ relation: 'self', url: `${base}${req.url}` }],
+    link: [{ relation: 'self', url: `${req.protocol}://${req.get('host')}${req.originalUrl}` }],
     entry: resources.map((r) => ({ fullUrl: `${base}/${r.resourceType}/${r.id}`, resource: r, search: { mode: 'match' } })),
   };
 }

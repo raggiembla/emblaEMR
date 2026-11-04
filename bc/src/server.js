@@ -138,6 +138,8 @@ app.use((req, res, next) => {
   const started = Date.now();
   res.on('finish', () => {
     if (req.path === '/health' || req.path.startsWith('/admin') || req.path.startsWith('/setup')) return;
+    // Reads from BC's own pages (not through the gateway) are not integration traffic.
+    if (req.method === 'GET' && !req.get('x-consumer')) return;
     db.prepare(
       `INSERT INTO api_log (at, direction, method, path, status, correlation_id, consumer, duration_ms, error)
        VALUES (?, 'in', ?, ?, ?, ?, ?, ?, ?)`,
