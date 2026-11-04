@@ -17,7 +17,8 @@ Start everything with `npm run dev` (nine processes), then follow the tours belo
 2. **Patients** → filter on O&P patients → open one → **Orders** tab → create a new order (e.g. a below-knee prosthesis) and add items from the catalogue.
 3. Move the order through the workflow: evaluation → measurement → fabrication → fitting → delivered.
 4. On the order, open **Order → Business Central**: you see each message sent to BC (create customer, create job, post items), its status and attempts, and the BC job with item usage and invoices.
-5. Sign in as `billing@boston.example` to see the same patient from billing's side.
+5. Open BC itself at http://localhost:4100 → **Jobs**, and click your job: the job ledger entries, the planning lines (insurer's and patient's share) and the posted invoices. **Customers** shows what BC knows about the patient.
+6. Sign in as `billing@boston.example` to see the same patient from billing's side.
 
 **Look for:** which EMR events cause which BC calls, and how little patient data goes to BC (name and address only).
 

@@ -12,6 +12,8 @@
     header { background: var(--accent); color: var(--bg); padding: 12px 16px; }
     h1 { font-size: 18px; margin: 0; } h1 small { font-weight: 400; opacity: .85; }
     h2 { font-size: 16px; margin: 24px 0 8px; }
+    h3 { font-size: 14px; margin: 14px 0 6px; color: var(--muted); }
+    a { color: var(--accent); font-weight: 600; }
     main { max-width: 1000px; margin: 0 auto; padding: 16px; }
     .note { color: var(--muted); font-size: 13px; }
     .table { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
@@ -28,8 +30,18 @@
   </style>
 </head>
 <body>
-  <header><h1>Business Central <small>(simulated) · Integration setup, where Finance works</small></h1></header>
+  <header><h1>Business Central <small>(simulated) · Jobs, customers and integration setup</small></h1></header>
   <main>
+    <h2>Jobs</h2>
+    <p class="note">One job per patient case, created by the EMRs through the Job API. Newer versions of real BC call these
+      <b>Projects</b>. Click a job to see what was posted to it.</p>
+    <div class="table"><table><thead><tr><th>No.</th><th>Description</th><th>Customer</th><th>Template</th><th>Status</th><th>Created</th></tr></thead><tbody id="jobs"></tbody></table></div>
+    <div id="jobDetail"></div>
+
+    <h2>Customers</h2>
+    <p class="note">Patients become customers so BC can invoice their share. Only name, address and the EMR's id reach BC.</p>
+    <div class="table"><table><thead><tr><th>No.</th><th>Name</th><th>Address</th><th>External id</th><th>Created</th></tr></thead><tbody id="customers"></tbody></table></div>
+
     <h2>Integration exceptions</h2>
     <p class="note">Calls that BC rejected because a code from a clinic system has no mapping. Add the mapping below:
       the exception is resolved, and the integration picks the parked messages up again by itself.</p>
@@ -52,7 +64,52 @@
     const row = (...cells) => { const tr = document.createElement('tr'); tr.append(...cells); return tr; };
     const time = (t) => (t ? new Date(t).toLocaleString() : '');
 
+    const money = (n) => (n ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    let openJob = null;
+
+    function table(head, rows) {
+      const wrap = el('div', '', 'table');
+      const t = document.createElement('table');
+      const thead = document.createElement('thead');
+      thead.append(row(...head.map((h) => el('th', h))));
+      const tbody = document.createElement('tbody');
+      tbody.append(...(rows.length ? rows : [row(Object.assign(el('td', 'None'), { colSpan: head.length }))]));
+      t.append(thead, tbody);
+      wrap.append(t);
+      return wrap;
+    }
+
+    async function showJob(no) {
+      openJob = no;
+      const j = await fetch(`/job/jobs/${no}`).then((r) => r.json());
+      $('jobDetail').replaceChildren(
+        el('h2', `Job ${j.no} · ${j.description} · ${j.status}`),
+        el('h3', 'Job ledger entries (item usage)'),
+        table(['Item', 'Description', 'Serial No.', 'Location', 'Qty', 'Amount'],
+          j.itemUsage.map((e) => row(el('td', e.itemNo), el('td', e.description), el('td', e.serialNo ?? '–'), el('td', e.location), el('td', String(e.quantity)), el('td', money(e.amount))))),
+        el('h3', 'Job planning lines (billable)'),
+        table(['Type', 'Bill-to', 'Amount', 'Invoice'],
+          j.planningLines.map((p) => row(el('td', p.lineType), el('td', p.billTo), el('td', money(p.amount)), el('td', p.invoiceNo ?? '–')))),
+        el('h3', 'Posted sales invoices'),
+        table(['No.', 'Bill-to', 'Amount', 'Posted'],
+          j.invoices.map((i) => row(el('td', i.no), el('td', i.billTo), el('td', money(i.amount)), el('td', time(i.postedAt))))),
+        el('p', `Totals · usage ${money(j.totals.usage)} · billable ${money(j.totals.billable)} · invoiced ${money(j.totals.invoiced)}`, 'note'),
+      );
+    }
+
     async function load() {
+      const [jobs, customers] = await Promise.all([fetch('/job/jobs').then((r) => r.json()), fetch('/cliniccommercial/customers').then((r) => r.json())]);
+      $('jobs').replaceChildren(...jobs.map((j) => {
+        const no = el('td');
+        const a = Object.assign(el('a', j.no), { href: '#' });
+        a.onclick = (e) => { e.preventDefault(); showJob(j.no); };
+        no.append(a);
+        return row(no, el('td', j.description), el('td', j.customerNo), el('td', j.jobTemplate), el('td', j.status), el('td', time(j.createdAt)));
+      }));
+      if (!jobs.length) $('jobs').replaceChildren(row(Object.assign(el('td', 'None'), { colSpan: 6 })));
+      $('customers').replaceChildren(...customers.map((c) => row(el('td', c.no), el('td', c.name), el('td', c.address ?? ''), el('td', c.externalId ?? ''), el('td', time(c.createdAt)))));
+      if (openJob) showJob(openJob);
+
       const [ex, map] = await Promise.all([fetch('/setup/integrationExceptions').then((r) => r.json()), fetch('/setup/mappingSetup').then((r) => r.json())]);
       $('exceptions').replaceChildren(...ex.map((x) => {
         const td = el('td');
