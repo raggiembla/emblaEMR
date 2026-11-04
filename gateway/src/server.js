@@ -14,10 +14,11 @@ const RATE_LIMIT = { requests: 100, windowMs: 10_000 };
 const CONSUMERS = {
   [process.env.EMR_GATEWAY_KEY ?? 'emr-dev-key']: 'emblaEMR',
   [process.env.BC_GATEWAY_KEY ?? 'bc-dev-key']: 'Business Central',
+  [process.env.CB_ADAPTER_GATEWAY_KEY ?? 'cb-adapter-dev-key']: 'ClinicBuddy adapter',
 };
 
 const ROUTES = [
-  { prefix: '/bc', target: process.env.BC_URL ?? 'http://localhost:4100', consumers: ['emblaEMR'] },
+  { prefix: '/bc', target: process.env.BC_URL ?? 'http://localhost:4100', consumers: ['emblaEMR', 'ClinicBuddy adapter'] },
   ...Object.entries({ us: 4001, eu: 4002, au: 4003 }).map(([region, port]) => ({
     prefix: `/emr/${region}`,
     target: `${process.env[`EMR_${region.toUpperCase()}_URL`] ?? `http://localhost:${port}`}/api`,

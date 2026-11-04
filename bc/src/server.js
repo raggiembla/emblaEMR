@@ -4,7 +4,9 @@
 //   Job API               Create Job, Post Item To Job, Job Reimbursement, Co-Payment Invoice, Get Job Total Amount
 //   Job Queue             Process Job Invoice (invoices completed jobs on a schedule)
 //   API Log               every inbound and outbound call
-// Callers reach it through the gateway (../gateway), never directly.
+//   Mapping Setup         an EMR may send its own codes with a sourceType; BC resolves them (ADR-0001 rev. 2)
+// Callers reach it through the gateway (../gateway), never directly. The Mapping Setup and Integration
+// Exceptions pages (/setup, and the page at /) stand in for BC's own UI, where Finance works.
 import express from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -30,10 +32,31 @@ const now = () => new Date().toISOString();
 const round = (n) => Math.round(n * 100) / 100;
 
 class HttpError extends Error {
-  constructor(status, message) {
+  constructor(status, message, code) {
     super(message);
     this.status = status;
+    this.code = code;
   }
+}
+
+/**
+ * Mapping Setup: an external code from an EMR → the BC value. A missing mapping is recorded as an integration
+ * exception for Finance and answered with 422 MAPPING_MISSING, so the caller can park the message and try again
+ * once the mapping exists.
+ */
+function resolve(sourceType, kind, external, path) {
+  if (!external) throw new HttpError(400, `An external ${kind} code is required with sourceType`);
+  const row = db.prepare('SELECT local_value FROM mapping_setup WHERE source_type = ? AND kind = ? AND external_value = ?')
+    .get(sourceType, kind, external);
+  if (row) return row.local_value;
+  const ts = now();
+  db.prepare(
+    `INSERT INTO integration_exceptions (source_type, kind, external_value, status, occurrences, first_seen, last_seen, last_path)
+     VALUES (?, ?, ?, 'Open', 1, ?, ?, ?)
+     ON CONFLICT (source_type, kind, external_value) DO UPDATE SET
+       status = 'Open', occurrences = occurrences + 1, last_seen = excluded.last_seen, last_path = excluded.last_path, resolved_at = NULL`,
+  ).run(sourceType, kind, external, ts, ts, path);
+  throw new HttpError(422, `No Mapping Setup for ${sourceType} ${kind} "${external}"`, 'MAPPING_MISSING');
 }
 
 /** Next number in a series, e.g. C00001, J00001, SI-00001 (BC "No. Series"). */
@@ -108,12 +131,13 @@ function jobDetail(no) {
 
 const app = express();
 app.use(express.json());
+app.use(express.static(path.join(here, '..', 'public')));
 
 // API Log: every call, with the correlation id the gateway assigned.
 app.use((req, res, next) => {
   const started = Date.now();
   res.on('finish', () => {
-    if (req.path === '/health' || req.path.startsWith('/admin')) return;
+    if (req.path === '/health' || req.path.startsWith('/admin') || req.path.startsWith('/setup')) return;
     db.prepare(
       `INSERT INTO api_log (at, direction, method, path, status, correlation_id, consumer, duration_ms, error)
        VALUES (?, 'in', ?, ?, ?, ?, ?, ?, ?)`,
@@ -124,7 +148,7 @@ app.use((req, res, next) => {
 });
 
 app.use((req, res, next) => {
-  if (req.method !== 'POST' || req.path.startsWith('/admin') || Math.random() >= chaos.failureRate) return next();
+  if (req.method !== 'POST' || req.path.startsWith('/admin') || req.path.startsWith('/setup') || Math.random() >= chaos.failureRate) return next();
   if (Math.random() < 0.5) {
     res.locals.error = 'Injected failure before processing';
     return res.status(503).json({ error: 'Service temporarily unavailable (injected failure)' });
@@ -146,7 +170,7 @@ const route = (handler) => (req, res) => {
   } catch (e) {
     if (!(e instanceof HttpError)) console.error(e);
     res.locals.error = e.message;
-    res.status(e.status ?? 500).json({ error: e.message });
+    res.status(e.status ?? 500).json({ error: e.message, code: e.code });
   }
 };
 
@@ -154,12 +178,19 @@ app.get('/health', (_req, res) => res.json({ status: 'UP', system: 'Business Cen
 
 // ---- ClinicCommercial API ----
 
-app.get('/cliniccommercial/items', route(() =>
-  db.prepare(
+// With ?sourceType=X each item also lists the EMR's own codes for it (from Mapping Setup), so the EMR side
+// can update its articles without keeping a mapping of its own.
+app.get('/cliniccommercial/items', route((req) => {
+  const items = db.prepare(
     `SELECT i.no, i.description, i.item_category AS itemCategory, i.order_type AS orderType, i.hcpcs,
             i.unit_price AS unitPrice, i.tracking, COALESCE(SUM(s.qty), 0) AS inventory
      FROM items i LEFT JOIN item_stock s ON s.item_no = i.no GROUP BY i.no ORDER BY i.no`,
-  ).all()));
+  ).all();
+  const { sourceType } = req.query;
+  if (!sourceType) return items;
+  const codes = db.prepare("SELECT external_value, local_value FROM mapping_setup WHERE source_type = ? AND kind = 'article'").all(sourceType);
+  return items.map((i) => ({ ...i, externalCodes: codes.filter((c) => c.local_value === i.no).map((c) => c.external_value) }));
+}));
 
 app.get('/cliniccommercial/items/:no/stock', route((req) =>
   db.prepare('SELECT location, qty AS quantity FROM item_stock WHERE item_no = ? ORDER BY location').all(req.params.no)));
@@ -204,11 +235,16 @@ app.post('/job/jobs', route((req, res) => {
 }));
 
 // Post Item To Job: a job journal line with serial tracking, which takes the item out of stock.
+// Either BC values (itemNo, location) or, with a sourceType, the EMR's codes (externalItemCode, externalLocationCode).
 app.post('/job/jobs/:no/itemUsage', route((req, res) => {
-  const { externalId, itemNo, quantity = 1, serialNo, location = 'MAIN' } = req.body ?? {};
+  const { externalId, quantity = 1, serialNo, sourceType } = req.body ?? {};
   const found = existing('job_ledger_entries', externalId, res);
   if (found) return found;
   const job = openJob(req.params.no);
+  const itemNo = sourceType ? resolve(sourceType, 'article', req.body.externalItemCode, req.path) : req.body.itemNo;
+  const location = sourceType && req.body.externalLocationCode
+    ? resolve(sourceType, 'clinic', req.body.externalLocationCode, req.path)
+    : req.body.location ?? 'MAIN';
   const item = db.prepare('SELECT * FROM items WHERE no = ?').get(itemNo ?? '');
   if (!item) throw new HttpError(400, `Item ${itemNo} does not exist`);
   if (!Number.isInteger(quantity) || quantity < 1) throw new HttpError(400, 'quantity must be a positive integer');
@@ -231,10 +267,11 @@ app.post('/job/jobs/:no/itemUsage', route((req, res) => {
 
 // Job Reimbursement: a planning line for the insurer's share. Invoiced later by the Job Queue.
 app.post('/job/jobs/:no/reimbursement', route((req, res) => {
-  const { externalId, billTo, amount } = req.body ?? {};
+  const { externalId, amount, sourceType } = req.body ?? {};
   const found = existing('job_planning_lines', externalId, res);
   if (found) return found;
   const job = openJob(req.params.no);
+  const billTo = sourceType ? resolve(sourceType, 'payer', req.body.externalPayerCode, req.path) : req.body.billTo;
   if (!billTo || !(amount > 0)) throw new HttpError(400, 'billTo and a positive amount are required');
   const r = db.prepare(
     `INSERT INTO job_planning_lines (external_id, job_no, line_type, bill_to, amount, created_at)
@@ -296,6 +333,42 @@ app.delete('/subscriptions/:id', route((req) => {
   return { deleted: req.params.id };
 }));
 
+// ---- Mapping Setup and Integration Exceptions (BC pages, where Finance works) ----
+
+const MAPPING_KINDS = ['article', 'payer', 'clinic'];
+
+app.get('/setup/mappingSetup', route((req) =>
+  db.prepare(
+    `SELECT source_type AS sourceType, kind, external_value AS externalValue, local_value AS localValue, modified_at AS modifiedAt
+     FROM mapping_setup WHERE (? IS NULL OR source_type = ?) ORDER BY source_type, kind, external_value`,
+  ).all(req.query.sourceType ?? null, req.query.sourceType ?? null)));
+
+app.put('/setup/mappingSetup', route((req) => {
+  const { sourceType, kind, externalValue, localValue } = Object.fromEntries(
+    Object.entries(req.body ?? {}).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v]));
+  if (!sourceType || !MAPPING_KINDS.includes(kind) || !externalValue || !localValue) {
+    throw new HttpError(400, 'sourceType, kind (article|payer|clinic), externalValue and localValue are required');
+  }
+  // BC validates what it can, so a mapping never points at an item or location that does not exist.
+  if (kind === 'article' && !db.prepare('SELECT 1 FROM items WHERE no = ?').get(localValue)) throw new HttpError(400, `Item ${localValue} does not exist`);
+  if (kind === 'clinic' && !db.prepare('SELECT 1 FROM item_stock WHERE location = ?').get(localValue)) throw new HttpError(400, `Location ${localValue} does not exist`);
+  const ts = now();
+  return transaction(() => {
+    db.prepare('INSERT OR REPLACE INTO mapping_setup VALUES (?, ?, ?, ?, ?)').run(sourceType, kind, externalValue, localValue, ts);
+    const r = db.prepare(
+      "UPDATE integration_exceptions SET status = 'Resolved', resolved_at = ? WHERE source_type = ? AND kind = ? AND external_value = ? AND status = 'Open'",
+    ).run(ts, sourceType, kind, externalValue);
+    return { saved: { sourceType, kind, externalValue, localValue }, exceptionsResolved: Number(r.changes) };
+  });
+}));
+
+app.get('/setup/integrationExceptions', route((req) =>
+  db.prepare(
+    `SELECT source_type AS sourceType, kind, external_value AS externalValue, status, occurrences,
+            first_seen AS firstSeen, last_seen AS lastSeen, last_path AS lastPath, resolved_at AS resolvedAt
+     FROM integration_exceptions WHERE (? IS NULL OR status = ?) ORDER BY status DESC, last_seen DESC`,
+  ).all(req.query.status ?? null, req.query.status ?? null)));
+
 // ---- Admin (simulation only, not part of BC) ----
 
 app.get('/admin/apiLog', route((req) =>
@@ -303,6 +376,17 @@ app.get('/admin/apiLog', route((req) =>
     `SELECT id, at, direction, method, path, status, correlation_id AS correlationId, consumer,
             duration_ms AS durationMs, error FROM api_log ORDER BY id DESC LIMIT ?`,
   ).all(Math.min(Number(req.query.limit ?? 50), 500))));
+
+// Put stock back on the shelf, so simulated clinics do not run out of serial-tracked devices.
+app.post('/admin/stock', route((req) => {
+  const { itemNo, location = 'MAIN', quantity } = req.body ?? {};
+  if (!db.prepare('SELECT 1 FROM items WHERE no = ?').get(itemNo ?? '')) throw new HttpError(400, `Item ${itemNo} does not exist`);
+  if (!Number.isInteger(quantity) || quantity < 1) throw new HttpError(400, 'quantity must be a positive integer');
+  db.prepare(
+    'INSERT INTO item_stock (item_no, location, qty) VALUES (?, ?, ?) ON CONFLICT (item_no, location) DO UPDATE SET qty = qty + excluded.qty',
+  ).run(itemNo, location, quantity);
+  return db.prepare('SELECT item_no AS itemNo, location, qty AS quantity FROM item_stock WHERE item_no = ? AND location = ?').get(itemNo, location);
+}));
 
 app.get('/admin/chaos', route(() => chaos));
 

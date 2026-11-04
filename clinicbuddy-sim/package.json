@@ -1,0 +1,14 @@
+{
+  "name": "embla-emr-clinicbuddy-sim",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Simulated ClinicBuddy (Scandinavian EMR) with its own data model and an event feed, for the adapter experiment.",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0"
+  }
+}

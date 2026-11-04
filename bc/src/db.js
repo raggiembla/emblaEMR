@@ -24,6 +24,26 @@ const ITEMS = [
   ['ORT-2201', 'Foot insert, molded to patient model', 'Foot orthosis', 'orthosis', 'L3000', 420, 'none', 40],
 ];
 
+// Mapping Setup: Source Type + External Value → Local Value (C4 model). BC owns it, so an EMR sends its own codes
+// and Finance maintains the mapping here (ADR-0001 rev. 2). CB-KOM-20 (compression stocking) is deliberately
+// left unmapped to show what a mapping gap looks like.
+const MAPPING = [
+  ['CLINICBUDDY', 'article', 'CB-UB-301', 'PRO-1001'],
+  ['CLINICBUDDY', 'article', 'CB-LIN-10', 'PRO-1101'],
+  ['CLINICBUDDY', 'article', 'CB-FOT-55', 'PRO-1102'],
+  ['CLINICBUDDY', 'article', 'CB-KNA-90', 'PRO-1103'],
+  ['CLINICBUDDY', 'article', 'CB-AFO-12', 'ORT-2101'],
+  ['CLINICBUDDY', 'article', 'CB-AFO-02', 'ORT-2102'],
+  ['CLINICBUDDY', 'article', 'CB-INL-01', 'ORT-2201'],
+  ['CLINICBUDDY', 'payer', 'REG-STHLM', 'Region Stockholm'],
+  ['CLINICBUDDY', 'payer', 'REG-VGR', 'Västra Götalandsregionen'],
+  ['CLINICBUDDY', 'payer', 'HELFO', 'HELFO'],
+  // Every clinic draws from location MAIN in this simulation.
+  ['CLINICBUDDY', 'clinic', 'STO-01', 'MAIN'],
+  ['CLINICBUDDY', 'clinic', 'GBG-01', 'MAIN'],
+  ['CLINICBUDDY', 'clinic', 'OSL-01', 'MAIN'],
+];
+
 export function openDb() {
   const db = new DatabaseSync(DB_PATH);
   db.exec('PRAGMA journal_mode = WAL');
@@ -63,7 +83,21 @@ export function openDb() {
     CREATE TABLE IF NOT EXISTS subscriptions (
       id TEXT PRIMARY KEY, notification_url TEXT NOT NULL UNIQUE, resource TEXT NOT NULL, created_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS mapping_setup (
+      source_type TEXT NOT NULL, kind TEXT NOT NULL, external_value TEXT NOT NULL, local_value TEXT NOT NULL,
+      modified_at TEXT NOT NULL, PRIMARY KEY (source_type, kind, external_value)
+    );
+    -- Integration exceptions: calls BC rejected for a reason a person in BC must fix (today: a missing mapping).
+    CREATE TABLE IF NOT EXISTS integration_exceptions (
+      source_type TEXT NOT NULL, kind TEXT NOT NULL, external_value TEXT NOT NULL, status TEXT NOT NULL,
+      occurrences INTEGER NOT NULL, first_seen TEXT NOT NULL, last_seen TEXT NOT NULL, last_path TEXT,
+      resolved_at TEXT, PRIMARY KEY (source_type, kind, external_value)
+    );
   `);
+  if (!db.prepare('SELECT COUNT(*) AS n FROM mapping_setup').get().n) {
+    const m = db.prepare('INSERT INTO mapping_setup VALUES (?, ?, ?, ?, ?)');
+    for (const row of MAPPING) m.run(...row, new Date().toISOString());
+  }
 
   if (!db.prepare('SELECT COUNT(*) AS n FROM items').get().n) {
     const item = db.prepare('INSERT INTO items VALUES (?, ?, ?, ?, ?, ?, ?)');

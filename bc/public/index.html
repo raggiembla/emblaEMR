@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Business Central Setup</title>
+  <style>
+    :root { --bg: #f4f5f7; --surface: #ffffff; --ink: #1b2430; --muted: #5d6877; --line: #d8dde3; --accent: #0f6b75; --good: #1f7a4d; --bad: #a8401c; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #11161d; --surface: #1a2129; --ink: #e6ebf0; --muted: #9daab8; --line: #2c3742; --accent: #5cc0c9; --good: #5cc28d; --bad: #f08a66; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, "Segoe UI", sans-serif; }
+    header { background: var(--accent); color: var(--bg); padding: 12px 16px; }
+    h1 { font-size: 18px; margin: 0; } h1 small { font-weight: 400; opacity: .85; }
+    h2 { font-size: 16px; margin: 24px 0 8px; }
+    main { max-width: 1000px; margin: 0 auto; padding: 16px; }
+    .note { color: var(--muted); font-size: 13px; }
+    .table { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+    table { border-collapse: collapse; width: 100%; min-width: 560px; }
+    th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); font-size: 14px; vertical-align: top; }
+    th { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+    .Open { color: var(--bad); font-weight: 600; } .Resolved { color: var(--good); font-weight: 600; }
+    form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 8px 0; }
+    label { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); }
+    input, select { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); }
+    button { font: inherit; border: 0; border-radius: 6px; padding: 7px 12px; background: var(--accent); color: var(--bg); font-weight: 600; cursor: pointer; }
+    button.small { padding: 3px 9px; font-size: 13px; }
+    .err { color: var(--bad); } .ok { color: var(--good); }
+  </style>
+</head>
+<body>
+  <header><h1>Business Central <small>(simulated) · Integration setup, where Finance works</small></h1></header>
+  <main>
+    <h2>Integration exceptions</h2>
+    <p class="note">Calls that BC rejected because a code from a clinic system has no mapping. Add the mapping below:
+      the exception is resolved, and the integration picks the parked messages up again by itself.</p>
+    <div class="table"><table><thead><tr><th>Source</th><th>Kind</th><th>External code</th><th>Status</th><th>Seen</th><th>Last</th><th></th></tr></thead><tbody id="exceptions"></tbody></table></div>
+
+    <h2>Mapping Setup</h2>
+    <form id="form">
+      <label>Source type <input name="sourceType" value="CLINICBUDDY" required></label>
+      <label>Kind <select name="kind"><option>article</option><option>payer</option><option>clinic</option></select></label>
+      <label>External value <input name="externalValue" placeholder="CB-KOM-20" required></label>
+      <label>Local value (BC) <input name="localValue" placeholder="ORT-2102" list="items" required></label>
+      <datalist id="items"></datalist>
+      <button>Save</button> <span id="msg"></span>
+    </form>
+    <div class="table"><table><thead><tr><th>Source</th><th>Kind</th><th>External value</th><th>Local value</th><th>Modified</th></tr></thead><tbody id="mapping"></tbody></table></div>
+  </main>
+  <script type="module">
+    const $ = (id) => document.getElementById(id);
+    const el = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text ?? '', className: cls ?? '' });
+    const row = (...cells) => { const tr = document.createElement('tr'); tr.append(...cells); return tr; };
+    const time = (t) => (t ? new Date(t).toLocaleString() : '');
+
+    async function load() {
+      const [ex, map] = await Promise.all([fetch('/setup/integrationExceptions').then((r) => r.json()), fetch('/setup/mappingSetup').then((r) => r.json())]);
+      $('exceptions').replaceChildren(...ex.map((x) => {
+        const td = el('td');
+        if (x.status === 'Open') {
+          const b = el('button', 'Map…', 'small');
+          b.onclick = () => {
+            const f = $('form');
+            f.sourceType.value = x.sourceType; f.kind.value = x.kind; f.externalValue.value = x.externalValue;
+            f.localValue.focus();
+          };
+          td.append(b);
+        }
+        return row(el('td', x.sourceType), el('td', x.kind), el('td', x.externalValue), el('td', x.status, x.status),
+          el('td', `${x.occurrences}×`), el('td', time(x.resolvedAt ?? x.lastSeen)), td);
+      }));
+      if (!ex.length) $('exceptions').replaceChildren(row(Object.assign(el('td', 'None'), { colSpan: 7 })));
+      $('mapping').replaceChildren(...map.map((m) => row(el('td', m.sourceType), el('td', m.kind), el('td', m.externalValue), el('td', m.localValue), el('td', time(m.modifiedAt)))));
+    }
+    $('form').onsubmit = async (e) => {
+      e.preventDefault();
+      const r = await fetch('/setup/mappingSetup', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(new FormData(e.target))) }).then((x) => x.json());
+      $('msg').className = r.error ? 'err' : 'ok';
+      $('msg').textContent = r.error ?? `Saved${r.exceptionsResolved ? ` · ${r.exceptionsResolved} exception resolved` : ''}`;
+      if (!r.error) { e.target.externalValue.value = ''; e.target.localValue.value = ''; load(); }
+    };
+    fetch('/cliniccommercial/items').then((r) => r.json()).then((items) =>
+      $('items').replaceChildren(...items.map((i) => Object.assign(document.createElement('option'), { value: i.no, label: i.description }))));
+    load();
+    setInterval(load, 3000);
+  </script>
+</body>
+</html>

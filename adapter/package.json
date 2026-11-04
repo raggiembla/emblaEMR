@@ -1,0 +1,14 @@
+{
+  "name": "embla-emr-clinicbuddy-adapter",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Embla-owned adapter between ClinicBuddy and Business Central (HLA option B, ADR-0001): map, minimise, order, retry, reconcile.",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0"
+  }
+}

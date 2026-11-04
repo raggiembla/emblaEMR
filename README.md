@@ -28,7 +28,8 @@ Requires Node 22.5+ (built-in `node:sqlite`). Synthea output is expected in `../
 ```powershell
 cd C:\Users\rvaldimarsson\dev\emblaEMR
 npm run setup      # first time: installs packages and imports the Synthea data into the three regions
-npm run dev        # starts all seven: control plane, three regional APIs, web app, gateway and Business Central
+npm run dev        # starts all nine: control plane, three regional APIs, web app, gateway, Business Central,
+                   # simulated ClinicBuddy and the ClinicBuddy adapter (phase 5)
 ```
 
 Then open **http://localhost:5174** and sign in. The sign-in page lists the demo users; every password is `embla`.
@@ -212,6 +213,59 @@ cancelled → revoked.
 - Tenant isolation is in the queries only. With Postgres, row-level security would be a second line of defence.
 - All regions run on one machine. [deploy/AZURE.md](deploy/AZURE.md) sketches the real layout.
 
+## Phase 5: ClinicBuddy → Business Central through a thin translator
+
+An experiment for the Scandinavian EMR, ClinicBuddy, following the architecture in `dev/embla`:
+- `clinicbuddy-bc-hla.md`: the high-level architecture (v0.2), option B
+- `adr/0001` (revision 2): contract-first. BC owns the contract and the mapping; anything in the middle is thin and headless
+- `adr/0002`: the shared BC contract
+- `adr/0003`: the minimum patient data in BC
+
+The real ClinicBuddy is not available, so it is simulated too. Its interface is an **assumption**, the friendliest realistic case: an authenticated, ordered event feed.
+
+```
+ ClinicBuddy (simulated, :4500)            Translator (thin, headless, :4600)             Gateway (:4200) ─► BC (:4100)
+ own codes: P-1001, A-5001, CB-UB-301,  ─► poll event feed (cursor, transactional)       ─► Job API / ClinicCommercial API
+ REG-STHLM, STO-01, personnummer,          minimise (ADR-0003)                              sourceType CLINICBUDDY:
+ clinical notes                            → queue per case → retry / park / dead-letter     BC resolves codes in its
+          ▲                                reconcile CB cases ⇄ BC jobs                      Mapping Setup; gaps become
+          │                                                                                  integration exceptions
+          └──── articles: price + stock ◄─ master data sync (translator-initiated) ◄────── Get Items (with CB codes)
+```
+
+| | |
+|---|---|
+| **ClinicBuddy (simulated)** · http://localhost:4500 | Six synthetic patients (fake personnummer with a `T` suffix, so they never match a real person) and three clinics (Stockholm, Göteborg, Oslo). Its own article, payer and clinic codes, with clinical free text on cases. Buttons simulate whole visits: open case, deliveries, payer share, patient fee, close. One button adds an **unmapped article** (`CB-KOM-20`). Integration endpoints need `x-api-key: cb-dev-key` |
+| **Translator** · http://localhost:4600 | An operator view only: counts, parked messages (waiting for a mapping in BC), dead letters (retry), reconciliation, recent messages (payloads hidden) and the BC → ClinicBuddy master data sync. **No mapping and no business rules.** It calls BC through the gateway with its own key (`cb-adapter-dev-key`) |
+| **BC setup** · http://localhost:4100 | Stands in for BC's own pages, where Finance works: **Integration exceptions** (codes BC could not resolve) and **Mapping Setup** (Source Type + External Value → Local Value). BC refuses a mapping to an item or location that does not exist |
+
+**What it shows:**
+- **Data minimisation (ADR-0003).**
+  - The BC customer gets name, address and `CB:P:<patient id>` only. No personnummer or phone.
+  - The job description is neutral (`ClinicBuddy A-5001 · STO-01`). The clinical note stays in ClinicBuddy.
+  - Sent customer payloads are redacted in the adapter's own store.
+- **Mapping Setup lives in BC** (ADR-0001 rev. 2).
+  - The translator sends ClinicBuddy's own codes with `sourceType: CLINICBUDDY`, e.g. `externalItemCode`, `externalLocationCode` and `externalPayerCode`. BC resolves them: `CB-UB-301 → PRO-1001`, `REG-STHLM → Region Stockholm`, `STO-01 → MAIN`.
+  - A missing mapping: BC answers `422 MAPPING_MISSING` and opens an **integration exception**. The translator **parks** the message, which holds back its case, and asks again every 30 s.
+  - Finance adds the mapping on the BC page. The exception is resolved and the case completes **by itself**. Nobody touches the translator.
+  - BC's item list can include each item's ClinicBuddy codes (`?sourceType=CLINICBUDDY`), so the master data sync needs no mapping either.
+- **Order and reliability.**
+  - Per-case order: customer → job → item usage → reimbursement → co-payment → complete.
+  - Retries with backoff, and idempotent `externalId`s, so a full replay changes nothing in BC.
+- **Reconciliation.** Every ClinicBuddy case is checked against its BC job: units, payer share, patient fee and status.
+- **Two directions.** Transactions flow ClinicBuddy → BC. Master data (price, stock) flows BC → ClinicBuddy. The translator initiates both, and BC never calls the EMR.
+
+**Findings so far:**
+- **Mapping Setup must not live in the middle.** In the first version the adapter kept the mapping in its own store. When the adapter was rebuilt, a mapping added through its UI was gone and that case blocked again. With the mapping moved into BC, the same replay blocks nothing. This supports ADR-0001 rev. 2.
+- **Slimming the adapter removed** its mapping table, its mapping editor and the mapping lookups: the translator no longer knows any BC values. What is left (cursor, per-case queue, links, reconciliation) is what Service Bus and a Function would do in Azure.
+- **A sequential sender is slow when BC is slow.** Each gateway timeout holds the send loop for 5 s, so a bad spell in BC delays every case, not just one. A real translator would send cases in parallel (e.g. Service Bus sessions).
+- **BC (simulated) requires a customer on every job**, so the adapter creates the patient as a customer when the case opens. Whether real BC needs that is an open question in ADR-0003.
+- **Amounts:** ClinicBuddy charges in SEK/NOK while BC item prices are in its own currency. Currency is not modelled here.
+
+Simulation helpers:
+- `npm run dev:clinicbuddy` starts only these two services, next to a running stack.
+- `POST http://localhost:4100/admin/stock {"itemNo":"PRO-1103","quantity":10}` restocks BC.
+
 ## Roadmap
 
 1. ✅ **Phase 1: Read-only EMR.** Synthea → SQLite → REST → React.
@@ -229,5 +283,10 @@ cancelled → revoked.
    - ✅ Data residency (US/EU/AU, one database and API per region), audit log for PHI
    - ✅ A FHIR R4 endpoint (Patient, Condition, DeviceRequest)
    - 🟡 Deployment: Dockerfile, docker-compose and an Azure mapping, not yet run or deployed
-5. **Ideas for later.** Entra ID sign-in; Postgres with row-level security; appointment booking; payments and returns in BC;
+5. 🟡 **Phase 5: ClinicBuddy → BC through a thin translator** (HLA option B, ADR-0001 rev. 2).
+   - ✅ Simulated ClinicBuddy with its own codes and an event feed
+   - ✅ Translator: poll, minimise, order, retry, park, dead-letter, reconcile, and BC → EMR master data sync
+   - ✅ Mapping Setup and integration exceptions moved into BC, which resolves the EMR's codes
+   - Next: swap the simulated BC for a real BC trial (standard API v2.0, OAuth)
+6. **Ideas for later.** Entra ID sign-in; Postgres with row-level security; appointment booking; payments and returns in BC;
    an ERP per region; FHIR write (`POST DeviceRequest`) and SMART on FHIR scopes.

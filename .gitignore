@@ -3,3 +3,5 @@ dist/
 server/data/
 bc/data/
 control/data/
+clinicbuddy-sim/data/
+adapter/data/

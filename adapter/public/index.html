@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ClinicBuddy Translator</title>
+  <style>
+    :root { --bg: #f5f5f1; --surface: #fdfcfa; --ink: #14233a; --muted: #5b6676; --line: #d9dee4; --accent: #2e6db4; --good: #1f7a4d; --bad: #a8401c; --warn: #a85a12; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #10192a; --surface: #182439; --ink: #e8edf3; --muted: #9fb0c4; --line: #2b3a52; --accent: #7fb0e8; --good: #5cc28d; --bad: #f08a66; --warn: #e8a35c; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, "Segoe UI", sans-serif; }
+    header { background: var(--surface); border-bottom: 1px solid var(--line); padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; }
+    h1 { font-size: 18px; margin: 0; } h1 small { color: var(--muted); font-weight: 400; }
+    h2 { font-size: 16px; margin: 24px 0 8px; }
+    main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+    .flow { color: var(--muted); font-size: 13px; }
+    .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+    .tile { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+    .tile b { display: block; font-size: 26px; }
+    .tile span { color: var(--muted); font-size: 13px; }
+    .table { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+    table { border-collapse: collapse; width: 100%; min-width: 640px; }
+    th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 14px; }
+    th { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+    .s-sent, .r-OK { color: var(--good); font-weight: 600; }
+    .s-dead, .r-BLOCKED, .r-MISMATCH, .r-MISSING { color: var(--bad); font-weight: 600; }
+    .s-pending, .s-parked, .r-PENDING { color: var(--warn); font-weight: 600; }
+    button { font: inherit; border: 0; border-radius: 8px; padding: 7px 12px; background: var(--accent); color: var(--bg); font-weight: 600; cursor: pointer; }
+    button.small { padding: 3px 9px; font-size: 13px; }
+    form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 8px 0; }
+    label { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); }
+    input, select { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); }
+    .note { color: var(--muted); font-size: 13px; }
+    .err { color: var(--bad); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>ClinicBuddy → BC translator <small>HLA option B: thin, headless · simulation</small></h1>
+    <span><a href="http://localhost:4500/">← ClinicBuddy (simulated)</a> · <a href="http://localhost:4100/">BC Mapping Setup →</a></span>
+  </header>
+  <main>
+    <p class="flow">ClinicBuddy event feed → <b>poll</b> → <b>minimise</b> (ADR-0003) → queue (ClinicBuddy codes, sourceType CLINICBUDDY) → <b>gateway / APIM</b> → BC Job &amp; ClinicCommercial APIs (ADR-0002), where <b>BC resolves the codes in its Mapping Setup</b> · BC items → ClinicBuddy articles</p>
+    <p class="note">This is an operator view only. Nobody needs it in daily work: mapping gaps are fixed by Finance in BC, and parked messages continue by themselves.</p>
+    <div class="tiles" id="tiles"></div>
+    <p class="note" id="health"></p>
+
+    <h2>Parked: waiting for Mapping Setup in BC</h2>
+    <p class="note">BC could not resolve a ClinicBuddy code. BC lists it as an integration exception; once Finance adds the mapping in
+      <a href="http://localhost:4100/">BC</a>, these are picked up again automatically. They hold back the rest of their case meanwhile.</p>
+    <div class="table"><table><thead><tr><th>#</th><th>Case</th><th>Kind</th><th>Attempts</th><th>BC says</th></tr></thead><tbody id="parked"></tbody></table></div>
+
+    <h2>Dead letters</h2>
+    <p class="note">Messages that cannot succeed for any other reason. They block the rest of their case until retried.</p>
+    <div class="table"><table><thead><tr><th>#</th><th>Case</th><th>Kind</th><th>Attempts</th><th>Error</th><th></th></tr></thead><tbody id="dead"></tbody></table></div>
+    <p><button id="retry-all">Retry all dead letters</button></p>
+
+    <h2>Reconciliation <button class="small" id="reconcile">Run</button></h2>
+    <p class="note" id="recon-summary">Compares every ClinicBuddy case (units, payer share, patient fee, status) with its BC job.</p>
+    <div class="table"><table><thead><tr><th>Case</th><th>BC job</th><th>CB / BC status</th><th>Result</th><th>Details</th></tr></thead><tbody id="recon"></tbody></table></div>
+
+    <h2>Recent messages</h2>
+    <p class="note">Payloads are not shown: they can hold names and addresses. Sent customer payloads are redacted in the adapter's store.</p>
+    <div class="table"><table><thead><tr><th>#</th><th>Case</th><th>Kind</th><th>Status</th><th>Result / error</th></tr></thead><tbody id="recent"></tbody></table></div>
+
+    <h2>Master data</h2>
+    <p class="note">BC items → ClinicBuddy articles (price, stock). BC lists which ClinicBuddy codes map to each item.</p>
+    <p><button id="sync">Sync BC items → ClinicBuddy articles now</button> <span class="note" id="sync-note"></span></p>
+  </main>
+  <script type="module">
+    const $ = (id) => document.getElementById(id);
+    const el = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text ?? '', className: cls ?? '' });
+    const row = (...cells) => { const tr = document.createElement('tr'); tr.append(...cells); return tr; };
+    const post = (url, body, method = 'POST') => fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) }).then((r) => r.json());
+
+    async function load() {
+      const s = await fetch('/api/status').then((r) => r.json());
+      const tile = (n, label) => { const d = el('div', '', 'tile'); d.append(el('b', String(n ?? 0)), el('span', label)); return d; };
+      $('tiles').replaceChildren(tile(s.cursor, 'events read (cursor)'), tile(s.counts.sent, 'sent'), tile(s.counts.pending, 'pending'), tile(s.counts.parked, 'parked (mapping)'),
+        tile(s.counts.dead, 'dead letters'), tile(s.links.patient, 'BC customers'), tile(s.links.case, 'BC jobs'));
+      $('health').textContent = `Last poll ${s.poll.lastPollAt ?? '–'}${s.poll.lastError ? ` · poll error: ${s.poll.lastError}` : ''}` +
+        ` · last master-data sync ${s.sync.lastSyncAt ?? '–'}${s.sync.lastError ? ` · sync error: ${s.sync.lastError}` : ''}`;
+      $('dead').replaceChildren(...s.dead.map((m) => {
+        const b = el('button', 'Retry', 'small');
+        b.onclick = async () => { await post(`/api/messages/${m.id}/retry`); load(); };
+        const td = el('td'); td.append(b);
+        return row(el('td', m.id), el('td', m.caseId), el('td', m.kind), el('td', m.attempts), el('td', m.lastError, 'err'), td);
+      }));
+      $('parked').replaceChildren(...s.parked.map((m) => row(el('td', m.id), el('td', m.caseId), el('td', m.kind), el('td', m.attempts), el('td', m.lastError, 'err'))));
+      if (!s.parked.length) $('parked').replaceChildren(row(Object.assign(el('td', 'None'), { colSpan: 5 })));
+      if (!s.dead.length) $('dead').replaceChildren(row(Object.assign(el('td', 'None'), { colSpan: 6 })));
+      $('recent').replaceChildren(...s.recent.map((m) =>
+        row(el('td', m.id), el('td', m.caseId), el('td', m.kind), el('td', m.status, `s-${m.status}`), el('td', m.result ?? m.lastError ?? ''))));
+    }
+    $('retry-all').onclick = async () => { await post('/api/messages/retry-dead'); load(); };
+    $('reconcile').onclick = async () => {
+      const r = await fetch('/api/reconciliation').then((x) => x.json());
+      if (r.error) { $('recon-summary').textContent = r.error; return; }
+      $('recon-summary').textContent = `Run ${r.at}: ` + Object.entries(r.summary).map(([k, v]) => `${v} ${k}`).join(' · ');
+      $('recon').replaceChildren(...r.rows.map((x) => row(el('td', x.caseId), el('td', x.jobNo ?? '–'),
+        el('td', `${x.cbStatus} / ${x.bcStatus ?? '–'}`), el('td', x.result, `r-${x.result}`), el('td', x.details.join('; ')))));
+    };
+    $('sync').onclick = async () => {
+      const r = await post('/api/sync/articles');
+      $('sync-note').textContent = r.lastError ? `Error: ${r.lastError}` : `Updated ${r.updated} article(s)`;
+    };
+    load();
+    setInterval(load, 3000);
+  </script>
+</body>
+</html>

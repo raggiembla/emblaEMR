@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ClinicBuddy (simulated)</title>
+  <style>
+    :root { --bg: #f4f6f4; --surface: #fff; --ink: #1d2b24; --muted: #5d6b64; --line: #d6ded9; --accent: #2f7d5b; --warn: #a85a12; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #121a16; --surface: #1a241f; --ink: #e5ece8; --muted: #9fb0a7; --line: #2c3a33; --accent: #6cc79c; --warn: #e8a35c; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, "Segoe UI", sans-serif; }
+    header { background: var(--surface); border-bottom: 1px solid var(--line); padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+    h1 { font-size: 18px; margin: 0; } h1 small { color: var(--muted); font-weight: 400; }
+    main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+    button { font: inherit; border: 0; border-radius: 8px; padding: 8px 14px; background: var(--accent); color: var(--bg); font-weight: 600; cursor: pointer; }
+    button.alt { background: none; color: var(--warn); border: 1px solid var(--warn); }
+    .note { color: var(--muted); font-size: 13px; }
+    .table { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+    table { border-collapse: collapse; width: 100%; min-width: 720px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+    td small { color: var(--muted); display: block; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>ClinicBuddy <small>simulated · synthetic data</small></h1>
+    <a href="http://localhost:4600/">Adapter dashboard →</a>
+  </header>
+  <main>
+    <p class="note">A stand-in for the Scandinavian EMR. It has its own codes (articles, payers, clinics) and knows nothing about Business Central.
+      Every change goes out on the event feed that the adapter reads.</p>
+    <div class="actions">
+      <button data-count="1">Simulate 1 visit</button>
+      <button data-count="5">Simulate 5 visits</button>
+      <button class="alt" data-count="1" data-unmapped="1">Simulate a visit with an unmapped article</button>
+    </div>
+    <div class="table">
+      <table>
+        <thead><tr><th>Case</th><th>Patient</th><th>Clinic</th><th>Clinical note</th><th>Deliveries</th><th>Payer / patient fee (SEK)</th><th>Status</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </main>
+  <script type="module">
+    const el = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text ?? '', className: cls ?? '' });
+    async function load() {
+      const [cases, patients] = await Promise.all([fetch('/api/cases').then((r) => r.json()), fetch('/api/patients').then((r) => r.json())]);
+      const byId = Object.fromEntries(patients.map((p) => [p.patient_id, p]));
+      document.getElementById('rows').replaceChildren(...cases.map((c) => {
+        const tr = document.createElement('tr');
+        const p = byId[c.patient_id];
+        const patient = el('td', `${p.first_name} ${p.last_name}`);
+        patient.append(el('small', `${p.patient_id} · ${p.personnummer}`));
+        const deliveries = el('td');
+        for (const d of c.deliveries) deliveries.append(el('small', `${d.qty} × ${d.article_code} ${d.article_name}${d.serial_no ? ` (${d.serial_no})` : ''}`));
+        tr.append(el('td', c.case_id), patient, el('td', c.clinic), el('td', c.description), deliveries,
+          el('td', `${c.totals.payer.toLocaleString('sv-SE')} / ${c.totals.patientFee.toLocaleString('sv-SE')}`), el('td', c.status));
+        return tr;
+      }));
+    }
+    for (const b of document.querySelectorAll('button[data-count]')) {
+      b.addEventListener('click', async () => {
+        b.disabled = true;
+        await fetch('/api/simulate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ count: Number(b.dataset.count), unmapped: Boolean(b.dataset.unmapped) }) });
+        b.disabled = false;
+        load();
+      });
+    }
+    load();
+    setInterval(load, 5000);
+  </script>
+</body>
+</html>
