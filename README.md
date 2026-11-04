@@ -33,6 +33,7 @@ npm run dev        # starts all nine: control plane, three regional APIs, web ap
 ```
 
 Then open **http://localhost:5174** and sign in. The sign-in page lists the demo users; every password is `embla`.
+For a guided tour of the EMR, ClinicBuddy and Business Central, see [TRY-IT.md](TRY-IT.md).
 
 To load new Synthea data, generate it into `..\synthea\output*` and run `npm run import`.
 The import assigns each patient to a clinic and writes `server/data/<region>/emr.db`. Orders in the old single
