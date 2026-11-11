@@ -2,6 +2,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { useApi } from '../api';
 import { Status, Tags } from '../components';
 import { date } from '../format';
+import { useSession } from '../session';
 import type { PatientSummary } from '../types';
 
 export default function PatientList() {
@@ -9,6 +10,7 @@ export default function PatientList() {
   const q = params.get('q') ?? '';
   const op = params.get('op') === 'true';
   const navigate = useNavigate();
+  const { can } = useSession();
   const { data, error, loading } = useApi<PatientSummary[]>(
     `/patients?q=${encodeURIComponent(q)}&op=${op}`,
   );
@@ -35,6 +37,7 @@ export default function PatientList() {
           O&amp;P patients only
         </label>
         {data && <span className="muted">{data.length} patients</span>}
+        {can('patients.write') && <button className="primary" onClick={() => navigate('/patients/new')}>New patient</button>}
       </div>
       <Status error={error} loading={loading} />
       {data && (

@@ -9,6 +9,7 @@ import { CLOSED_STATUSES, migrate } from './schema.js';
 import { registerOrderRoutes } from './orders.js';
 import { createIntegration } from './integration.js';
 import { registerFhirRoutes } from './fhir.js';
+import { registerPatientRoutes } from './patients.js';
 import { audit, auditMiddleware } from './audit.js';
 import { authenticate, requirePermission, startJwks } from './auth.js';
 import { OP_CODES, cleanName, tagFor } from './op.js';
@@ -105,6 +106,9 @@ app.get('/api/patients', requirePermission('patients.read'), (req, res) => {
   if (req.query.op === 'true') list = list.filter((p) => p.tags.length);
   res.json(list);
 });
+
+// Registering a new patient (POST /api/patients) and the form's reference data.
+registerPatientRoutes(app, db);
 
 // Everything under /api/patients/:id: the patient must belong to the user's clinic. A patient of another
 // clinic gets the same 404 as one that does not exist, so ids cannot be probed.

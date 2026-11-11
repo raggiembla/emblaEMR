@@ -49,6 +49,7 @@ To run it in containers instead: `docker compose run --rm import`, then `docker 
 | **Sign-in** (phase 4) | Email and password, demo users listed. A user can belong to several clinics, with a different role in each, and switch between them |
 | **Dashboard** | The clinic's patients, O&P patients, open orders, visits, billed amount and insurance share |
 | **Patients** | Search by name or MRN. Filter on O&P patients (amputation, scoliosis, brace referral) |
+| **New patient** | Front desk or CPO registers a patient in their clinic: name, date of birth, sex, address, insurance and the referral reason. Stored in the clinic's region, logged in the audit log |
 | **Patient chart** | Header (MRN, DOB, insurance, address) + tabs: Summary · Visits · Conditions · Procedures · Measurements · Orders · Billing |
 | **Orders** (phase 2) | Work queue of open prosthesis/orthosis orders. New order from the patient's Orders tab: type, side, diagnosis, items from the catalogue (HCPCS L-codes) |
 | **Order** (phase 2) | Workflow referral → evaluation → measurement → fabrication → fitting → delivered (or cancelled), measurements, items with insurance/patient estimate, and a history of every change |
@@ -72,6 +73,8 @@ The control plane forwards it to the region in the token. Results are limited to
 | `GET /api/health` | `{ status: "UP" }` |
 | `GET /api/stats` | Totals for the dashboard |
 | `GET /api/patients?q=&op=true` | Patient list (search, O&P filter) |
+| `POST /api/patients` | Register a patient: `{ firstName, lastName, birthDate, gender: "F"\|"M", address?, city?, state?, zip?, payer?, referralCode? }` → `{ id, mrn }` (front desk, CPO) |
+| `GET /api/registration/options` | Payers, referral reasons and sexes for the registration form |
 | `GET /api/patients/:id` | One patient: demographics + insurance |
 | `GET /api/patients/:id/encounters` | Visits |
 | `GET /api/patients/:id/conditions` | Diagnoses (SNOMED) |
@@ -172,12 +175,17 @@ Watch the attempts climb, and the BC job still end up with exactly one of everyt
 
 ### Roles
 
-| | Patients, visits | Diagnoses, procedures, measurements | Orders | Create / move orders | Billing | Integration | Audit log, users |
-|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| **CPO (clinician)** | ✓ | ✓ | ✓ | ✓ | ✓ | | |
-| **Front desk** | ✓ | | ✓ | | | | |
-| **Billing** | ✓ | | ✓ | | ✓ | ✓ manage | |
-| **Clinic admin** | | | | | | ✓ view | ✓ |
+| | Patients, visits | Register patients | Diagnoses, procedures, measurements | Orders | Create / move orders | Billing | Integration | Audit log, users |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| **CPO (clinician)** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | |
+| **Front desk** | ✓ | ✓ | | ✓ | | | | |
+| **Billing** | ✓ | | | ✓ | | ✓ | ✓ manage | |
+| **Clinic admin** | | | | | | | ✓ view | ✓ |
+
+**Registering a patient** writes into the same Synthea-shaped tables as the import: a `patients` row with the clinic's
+tenant, a *Registration* visit in `encounters` that carries the insurance (the app reads the payer from the latest
+visit), and the referral reason as a condition or procedure, so the patient is tagged O&P and the order form offers the
+diagnosis. Code in `server/src/patients.js`. A refused attempt (e.g. billing) is logged as `denied`.
 
 The clinic admin has no access to patient records (separation of duties); the audit log shows MRNs, not names.
 Roles are in `shared/roles.json`.
@@ -273,6 +281,7 @@ Simulation helpers:
 2. 🟡 **Phase 2: O&P workflow, Nymbl-style.**
    - ✅ **Orders** for prostheses and braces (FHIR `DeviceRequest`), from referral through fitting to delivery
    - ✅ Item usage per order, and measurements registered on the order
+   - ✅ Register a new patient (front desk or CPO), with insurance and referral reason
    - Book an appointment
 3. ✅ **Phase 3: Integration with a SaaS ERP, like Clinics Template.**
    - ✅ A simulated **Business Central** as a separate service, with an **API gateway** in between, as in the C4 model

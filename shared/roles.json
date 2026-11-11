@@ -1,11 +1,11 @@
 {
   "cpo": {
     "label": "CPO (clinician)",
-    "permissions": ["patients.read", "clinical.read", "orders.read", "orders.write", "billing.read"]
+    "permissions": ["patients.read", "patients.write", "clinical.read", "orders.read", "orders.write", "billing.read"]
   },
   "front_desk": {
     "label": "Front desk",
-    "permissions": ["patients.read", "orders.read"]
+    "permissions": ["patients.read", "patients.write", "orders.read"]
   },
   "billing": {
     "label": "Billing",

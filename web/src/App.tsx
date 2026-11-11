@@ -2,6 +2,7 @@ import { NavLink, Route, Routes } from 'react-router';
 import Dashboard from './pages/Dashboard';
 import PatientList from './pages/PatientList';
 import PatientChart from './pages/PatientChart';
+import NewPatient from './pages/NewPatient';
 import Orders from './pages/Orders';
 import OrderDetail from './pages/OrderDetail';
 import Integration from './pages/Integration';
@@ -40,6 +41,7 @@ function Shell() {
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/patients" element={<PatientList />} />
+          <Route path="/patients/new" element={<NewPatient />} />
           <Route path="/patients/:id/*" element={<PatientChart />} />
           <Route path="/orders" element={<Orders />} />
           <Route path="/orders/:id" element={<OrderDetail />} />
