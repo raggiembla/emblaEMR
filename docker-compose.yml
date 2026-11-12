@@ -2,7 +2,7 @@
 # one EMR API per region with its own data volume, and the gateway and Business Central behind.
 #   docker compose run --rm import      # once: load Synthea data (mounted from ../synthea) into the three regions
 #   docker compose up                   # then open http://localhost:4000
-# See deploy/AZURE.md for how this maps to Azure.
+# See docs/deploy-azure.md for how this maps to Azure.
 
 x-app: &app
   build: .
