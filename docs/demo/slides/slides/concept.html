@@ -1,13 +1,13 @@
 <section id="concept" data-transition="fade" style="background:#F6F4EF;color:#14213D;font-family:'Inter', Arial, sans-serif;padding:128px 128px 160px;display:flex;flex-direction:column;gap:56px">
 <div style="display:flex;flex-direction:column;gap:16px">
-<p style="font-size:28px;font-weight:600;color:#B85A1C;letter-spacing:2px;text-transform:uppercase">The idea</p>
+<p style="font-size:28px;font-weight:600;color:#B85A1C;letter-spacing:2px;text-transform:uppercase">The idea · already the Clinic ERP Template strategy</p>
 <h2 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:72px;font-weight:700;line-height:1.1">Clinic systems stay local. The back office is shared.</h2>
 </div>
-<div style="display:flex;align-items:center;gap:32px">
-<div style="width:440px;display:flex;flex-direction:column;gap:24px">
+<div style="display:flex;align-items:center;gap:24px">
+<div style="width:400px;display:flex;flex-direction:column;gap:24px">
 <div style="display:flex;flex-direction:column;gap:8px;background:#FFFFFF;border:2px solid #2F6FB0;border-radius:12px;padding:28px">
 <h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:36px;font-weight:700">emblaEMR</h3>
-<p style="font-size:24px;line-height:1.35;color:#3D4A5C">Nymbl-style EMR · US, EU, AU clinics</p>
+<p style="font-size:24px;line-height:1.35;color:#3D4A5C">Stands in for Nymbl · US, EU, AU clinics</p>
 </div>
 <div style="display:flex;flex-direction:column;gap:8px;background:#FFFFFF;border:2px solid #2F6FB0;border-radius:12px;padding:28px">
 <h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:36px;font-weight:700">ClinicBuddy</h3>
@@ -18,19 +18,26 @@
 <p style="font-size:24px;line-height:1.35;color:#5A6577">An acquisition, a new EMR</p>
 </div>
 </div>
+<div style="width:170px;display:flex;flex-direction:column;align-items:center;gap:12px">
+<p style="font-size:24px;font-weight:600;line-height:1.3;color:#B85A1C;text-align:center">cases →</p>
 <x-shape kind="arrow-right" style="width:120px;height:60px;background:#E07A2F"></x-shape>
-<div style="width:440px;display:flex;flex-direction:column;gap:16px;background:#14213D;border-radius:12px;padding:40px">
+<p style="font-size:24px;line-height:1.3;color:#3D4A5C;text-align:center">← items, prices</p>
+</div>
+<div style="width:400px;display:flex;flex-direction:column;gap:16px;background:#14213D;border-radius:12px;padding:40px">
 <p style="font-size:24px;font-weight:600;color:#F2A56B;letter-spacing:2px;text-transform:uppercase">One contract</p>
 <h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:40px;font-weight:700;color:#F6F4EF">Job API + ClinicCommercial API</h3>
 <p style="font-size:26px;line-height:1.4;color:#C9D3E3">Behind one API gateway (Azure API Management). Patient case in, items and prices out.</p>
 </div>
+<div style="width:170px;display:flex;flex-direction:column;align-items:center;gap:12px">
+<p style="font-size:24px;font-weight:600;line-height:1.3;color:#B85A1C;text-align:center">jobs, invoices</p>
 <x-shape kind="arrow-right" style="width:120px;height:60px;background:#E07A2F"></x-shape>
-<div style="flex:1;display:flex;flex-direction:column;gap:12px;background:#FFFFFF;border:2px solid #14213D;border-radius:12px;padding:40px">
+</div>
+<div style="flex:1;display:flex;flex-direction:column;gap:12px;background:#FFFFFF;border:2px solid #14213D;border-radius:12px;padding:36px">
 <h3 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:40px;font-weight:700">Business Central</h3>
-<p style="font-size:26px;line-height:1.5;color:#3D4A5C">Patient case = a BC Job<br>Item usage and stock<br>Insurer and patient invoices<br>Mapping of each EMR’s codes</p>
+<p style="font-size:26px;line-height:1.5;color:#3D4A5C">Patient case = a BC Job<br>Item usage and stock<br>Insurer and patient invoices<br><b><span style="color:#B85A1C">Mapping of each EMR’s codes</span></b></p>
 </div>
 </div>
 <p style="font-size:32px;line-height:1.4;width:1600px">A new clinic system becomes <b>a new connection to the same contract</b>, not a new BC project.</p>
 <p style="position:absolute;left:128px;bottom:64px;width:1664px;font-size:24px;color:#6A7383">The Clinic ERP Template strategy: local EMR, global back office</p>
-<aside>This is the Clinic ERP Template idea in one picture. Each country keeps the clinic system that fits its patients, payers and language. Every system talks to Business Central through the same two APIs. When we buy a clinic, we connect it; we don’t rebuild BC.</aside>
+<aside>This is not a new idea: it is the Clinic ERP Template strategy, and the demo shows it working. Each country keeps the clinic system that fits its patients, payers and language. emblaEMR stands in for Nymbl; ClinicBuddy is the Scandinavian EMR. Every system talks to Business Central through the same two APIs: patient cases go in, items and prices come back. The highlighted line, the mapping of each EMR’s codes, is what you’ll see in act 2. When we buy a clinic, we connect it; we don’t rebuild BC.</aside>
 </section>
