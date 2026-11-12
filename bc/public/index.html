@@ -5,21 +5,33 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Business Central Setup</title>
   <style>
-    :root { --bg: #f4f5f7; --surface: #ffffff; --ink: #1b2430; --muted: #5d6877; --line: #d8dde3; --accent: #0f6b75; --good: #1f7a4d; --bad: #a8401c; }
-    @media (prefers-color-scheme: dark) { :root { --bg: #11161d; --surface: #1a2129; --ink: #e6ebf0; --muted: #9daab8; --line: #2c3742; --accent: #5cc0c9; --good: #5cc28d; --bad: #f08a66; } }
+    :root { --bg: #f4f5f7; --surface: #ffffff; --surface2: #f7f9fa; --ink: #1b2430; --muted: #5d6877; --line: #d8dde3; --accent: #0f6b75; --good: #1f7a4d; --bad: #a8401c; --hover: #eef5f6; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #11161d; --surface: #1a2129; --surface2: #151b22; --ink: #e6ebf0; --muted: #9daab8; --line: #2c3742; --accent: #5cc0c9; --good: #5cc28d; --bad: #f08a66; --hover: #20303a; } }
     * { box-sizing: border-box; }
     body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, "Segoe UI", sans-serif; }
     header { background: var(--accent); color: var(--bg); padding: 12px 16px; }
     h1 { font-size: 18px; margin: 0; } h1 small { font-weight: 400; opacity: .85; }
-    h2 { font-size: 16px; margin: 24px 0 8px; }
-    h3 { font-size: 14px; margin: 14px 0 6px; color: var(--muted); }
-    a { color: var(--accent); font-weight: 600; }
-    main { max-width: 1000px; margin: 0 auto; padding: 16px; }
-    .note { color: var(--muted); font-size: 13px; }
+    h2 { font-size: 16px; margin: 28px 0 6px; }
+    h3 { font-size: 13px; margin: 14px 0 6px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+    main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+    .note { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
+    .toolbar { display: flex; gap: 10px; align-items: center; margin: 6px 0; }
+    .toolbar input { width: 260px; max-width: 100%; }
+    .toolbar .count { color: var(--muted); font-size: 13px; }
     .table { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
     table { border-collapse: collapse; width: 100%; min-width: 560px; }
     th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); font-size: 14px; vertical-align: top; }
-    th { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    th { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); cursor: pointer; user-select: none; white-space: nowrap; }
+    th:hover { color: var(--ink); }
+    th .arrow { display: inline-block; width: 1em; opacity: .9; }
+    tr.expandable { cursor: pointer; }
+    tr.expandable:hover > td { background: var(--hover); }
+    tr.open > td { background: var(--hover); font-weight: 600; }
+    td.chev { width: 1.6em; color: var(--accent); padding-right: 0; }
+    tr.detail > td { background: var(--surface2); padding: 4px 16px 14px 34px; }
+    tr.detail .table { border-radius: 6px; }
+    tr.detail table { min-width: 0; }
     .Open { color: var(--bad); font-weight: 600; } .Resolved { color: var(--good); font-weight: 600; }
     form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 8px 0; }
     label { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); }
@@ -27,6 +39,7 @@
     button { font: inherit; border: 0; border-radius: 6px; padding: 7px 12px; background: var(--accent); color: var(--bg); font-weight: 600; cursor: pointer; }
     button.small { padding: 3px 9px; font-size: 13px; }
     .err { color: var(--bad); } .ok { color: var(--good); }
+    .totals { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
   </style>
 </head>
 <body>
@@ -34,100 +47,317 @@
   <main>
     <h2>Jobs</h2>
     <p class="note">One job per patient case, created by the EMRs through the Job API. Newer versions of real BC call these
-      <b>Projects</b>. Click a job to see what was posted to it.</p>
-    <div class="table"><table><thead><tr><th>No.</th><th>Description</th><th>Customer</th><th>Template</th><th>Status</th><th>Created</th></tr></thead><tbody id="jobs"></tbody></table></div>
-    <div id="jobDetail"></div>
+      <b>Projects</b>. Click a job to see what was posted to it, right below the line. Click a column heading to sort.</p>
+    <div id="jobs"></div>
 
     <h2>Customers</h2>
-    <p class="note">Patients become customers so BC can invoice their share. Only name, address and the EMR's id reach BC.</p>
-    <div class="table"><table><thead><tr><th>No.</th><th>Name</th><th>Address</th><th>External id</th><th>Created</th></tr></thead><tbody id="customers"></tbody></table></div>
+    <p class="note">Patients become customers so BC can invoice their share. Only name, address and the EMR's id reach BC.
+      Click a customer to see their jobs.</p>
+    <div id="customers"></div>
+
+    <h2>Items</h2>
+    <p class="note">The item list the EMRs fetch (Get Items). Stock goes down when items are posted to a job.</p>
+    <div id="items"></div>
 
     <h2>Integration exceptions</h2>
-    <p class="note">Calls that BC rejected because a code from a clinic system has no mapping. Add the mapping below:
-      the exception is resolved, and the integration picks the parked messages up again by itself.</p>
-    <div class="table"><table><thead><tr><th>Source</th><th>Kind</th><th>External code</th><th>Status</th><th>Seen</th><th>Last</th><th></th></tr></thead><tbody id="exceptions"></tbody></table></div>
+    <p class="note">Calls that BC rejected because a code from a clinic system has no mapping. Click <b>Map…</b> and add the
+      mapping below: the exception is resolved, and the integration picks the parked messages up again by itself.</p>
+    <div id="exceptions"></div>
 
     <h2>Mapping Setup</h2>
     <form id="form">
       <label>Source type <input name="sourceType" value="CLINICBUDDY" required></label>
       <label>Kind <select name="kind"><option>article</option><option>payer</option><option>clinic</option></select></label>
       <label>External value <input name="externalValue" placeholder="CB-KOM-20" required></label>
-      <label>Local value (BC) <input name="localValue" placeholder="ORT-2102" list="items" required></label>
-      <datalist id="items"></datalist>
+      <label>Local value (BC) <input name="localValue" placeholder="ORT-2102" list="itemList" required></label>
+      <datalist id="itemList"></datalist>
       <button>Save</button> <span id="msg"></span>
     </form>
-    <div class="table"><table><thead><tr><th>Source</th><th>Kind</th><th>External value</th><th>Local value</th><th>Modified</th></tr></thead><tbody id="mapping"></tbody></table></div>
+    <div id="mapping"></div>
   </main>
   <script type="module">
     const $ = (id) => document.getElementById(id);
     const el = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text ?? '', className: cls ?? '' });
-    const row = (...cells) => { const tr = document.createElement('tr'); tr.append(...cells); return tr; };
     const time = (t) => (t ? new Date(t).toLocaleString() : '');
-
     const money = (n) => (n ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    let openJob = null;
+    const getJson = (url) => fetch(url).then((r) => r.json());
 
-    function table(head, rows) {
-      const wrap = el('div', '', 'table');
-      const t = document.createElement('table');
-      const thead = document.createElement('thead');
-      thead.append(row(...head.map((h) => el('th', h))));
-      const tbody = document.createElement('tbody');
-      tbody.append(...(rows.length ? rows : [row(Object.assign(el('td', 'None'), { colSpan: head.length }))]));
-      t.append(thead, tbody);
-      wrap.append(t);
-      return wrap;
+    /**
+     * A table with a filter box and sortable columns. Rows can expand to show a detail panel right below them.
+     * The filter, sort order and open rows survive the page's refresh every few seconds.
+     *   columns: [{ key, label, value: (row) => sortable value, text?: (row) => shown text, num?, cls?: (row) => class, cell?: (row) => Node }]
+     *   rowKey: (row) => unique id
+     *   detail?: (row) => { node, refresh() }   makes rows expandable
+     */
+    class Grid {
+      constructor({ columns, rowKey, detail, sort, empty = 'None', placeholder = 'Filter…' }) {
+        Object.assign(this, { columns, rowKey, detail, empty, rows: [], filter: '', open: new Set(), panels: new Map() });
+        this.sort = sort ?? { key: null, dir: 1 };
+        this.el = el('div');
+        const bar = el('div', '', 'toolbar');
+        this.input = Object.assign(el('input'), { type: 'search', placeholder });
+        this.input.oninput = () => { this.filter = this.input.value.trim().toLowerCase(); this.render(); };
+        this.count = el('span', '', 'count');
+        bar.append(this.input, this.count);
+        const wrap = el('div', '', 'table');
+        this.table = document.createElement('table');
+        this.thead = document.createElement('thead');
+        this.tbody = document.createElement('tbody');
+        this.table.append(this.thead, this.tbody);
+        wrap.append(this.table);
+        this.el.append(bar, wrap);
+      }
+
+      textOf(c, r) { return String(c.text ? c.text(r) : (c.value(r) ?? '')); }
+
+      setRows(rows) { this.rows = rows; this.render(); }
+
+      /** Refreshes the detail panels of the rows that are open. */
+      refreshOpen() { for (const k of this.open) this.panels.get(k)?.refresh(); }
+
+      renderHead() {
+        const tr = document.createElement('tr');
+        if (this.detail) tr.append(el('th'));
+        for (const c of this.columns) {
+          const th = el('th', c.label, c.num ? 'num' : '');
+          const on = this.sort.key === c.key;
+          if (c.sortable === false) { th.style.cursor = 'default'; tr.append(th); continue; }
+          th.append(el('span', on ? (this.sort.dir > 0 ? ' ▲' : ' ▼') : '', 'arrow'));
+          th.setAttribute('aria-sort', on ? (this.sort.dir > 0 ? 'ascending' : 'descending') : 'none');
+          th.onclick = () => {
+            this.sort = { key: c.key, dir: on ? -this.sort.dir : 1 };
+            this.render();
+          };
+          tr.append(th);
+        }
+        this.thead.replaceChildren(tr);
+      }
+
+      render() {
+        this.renderHead();
+        let rows = this.rows;
+        if (this.filter) rows = rows.filter((r) => this.columns.some((c) => this.textOf(c, r).toLowerCase().includes(this.filter)));
+        const col = this.columns.find((c) => c.key === this.sort.key);
+        if (col) {
+          rows = [...rows].sort((a, b) => {
+            const x = col.value(a), y = col.value(b);
+            const cmp = typeof x === 'number' && typeof y === 'number' ? x - y : String(x ?? '').localeCompare(String(y ?? ''), undefined, { numeric: true });
+            return cmp * this.sort.dir;
+          });
+        }
+        this.count.textContent = this.filter ? `${rows.length} of ${this.rows.length}` : `${this.rows.length}`;
+        const span = this.columns.length + (this.detail ? 1 : 0);
+        const out = [];
+        for (const r of rows) {
+          const key = this.rowKey(r);
+          const tr = document.createElement('tr');
+          const isOpen = this.open.has(key);
+          if (this.detail) {
+            tr.className = `expandable${isOpen ? ' open' : ''}`;
+            tr.append(el('td', isOpen ? '▾' : '▸', 'chev'));
+            tr.onclick = (e) => {
+              if (e.target.closest('button, a, input')) return;
+              if (isOpen) this.open.delete(key); else this.open.add(key);
+              this.render();
+            };
+          }
+          for (const c of this.columns) {
+            const td = el('td', c.cell ? '' : this.textOf(c, r));
+            if (c.cell) td.append(c.cell(r));
+            td.className = [c.num ? 'num' : '', c.cls ? c.cls(r) : ''].join(' ').trim();
+            tr.append(td);
+          }
+          out.push(tr);
+          if (this.detail && isOpen) {
+            if (!this.panels.has(key)) this.panels.set(key, this.detail(r));
+            const panel = this.panels.get(key);
+            const dtr = el('tr', '', 'detail');
+            const td = Object.assign(el('td'), { colSpan: span });
+            td.append(panel.node);
+            dtr.append(td);
+            out.push(dtr);
+          }
+        }
+        if (!out.length) out.push((() => { const tr = document.createElement('tr'); tr.append(Object.assign(el('td', this.filter ? 'No matches' : this.empty), { colSpan: span })); return tr; })());
+        // A filter box inside an open detail panel is moved along with the panel; keep its focus and caret.
+        const active = document.activeElement;
+        const keep = this.tbody.contains(active) ? { el: active, pos: active.selectionStart } : null;
+        this.tbody.replaceChildren(...out);
+        if (keep && keep.el.isConnected) {
+          keep.el.focus();
+          if (keep.pos != null) keep.el.setSelectionRange(keep.pos, keep.pos);
+        }
+      }
     }
 
-    async function showJob(no) {
-      openJob = no;
-      const j = await fetch(`/job/jobs/${no}`).then((r) => r.json());
-      $('jobDetail').replaceChildren(
-        el('h2', `Job ${j.no} · ${j.description} · ${j.status}`),
-        el('h3', 'Job ledger entries (item usage)'),
-        table(['Item', 'Description', 'Serial No.', 'Location', 'Qty', 'Amount'],
-          j.itemUsage.map((e) => row(el('td', e.itemNo), el('td', e.description), el('td', e.serialNo ?? '–'), el('td', e.location), el('td', String(e.quantity)), el('td', money(e.amount))))),
-        el('h3', 'Job planning lines (billable)'),
-        table(['Type', 'Bill-to', 'Amount', 'Invoice'],
-          j.planningLines.map((p) => row(el('td', p.lineType), el('td', p.billTo), el('td', money(p.amount)), el('td', p.invoiceNo ?? '–')))),
-        el('h3', 'Posted sales invoices'),
-        table(['No.', 'Bill-to', 'Amount', 'Posted'],
-          j.invoices.map((i) => row(el('td', i.no), el('td', i.billTo), el('td', money(i.amount)), el('td', time(i.postedAt))))),
-        el('p', `Totals · usage ${money(j.totals.usage)} · billable ${money(j.totals.billable)} · invoiced ${money(j.totals.invoiced)}`, 'note'),
-      );
+    // ---- Job detail: ledger entries, planning lines and invoices, each its own sortable, filterable table ----
+    function jobDetail(job) {
+      const node = el('div');
+      const usage = new Grid({
+        rowKey: (e) => e.id ?? `${e.itemNo}${e.serialNo}`,
+        columns: [
+          { key: 'item', label: 'Item', value: (e) => e.itemNo },
+          { key: 'desc', label: 'Description', value: (e) => e.description },
+          { key: 'serial', label: 'Serial No.', value: (e) => e.serialNo ?? '–' },
+          { key: 'loc', label: 'Location', value: (e) => e.location },
+          { key: 'qty', label: 'Qty', value: (e) => e.quantity, num: true },
+          { key: 'amount', label: 'Amount', value: (e) => e.amount, text: (e) => money(e.amount), num: true },
+        ],
+        empty: 'Nothing posted yet',
+      });
+      const planning = new Grid({
+        rowKey: (p) => p.id ?? `${p.lineType}${p.billTo}`,
+        columns: [
+          { key: 'type', label: 'Type', value: (p) => p.lineType },
+          { key: 'billTo', label: 'Bill-to', value: (p) => p.billTo },
+          { key: 'amount', label: 'Amount', value: (p) => p.amount, text: (p) => money(p.amount), num: true },
+          { key: 'inv', label: 'Invoice', value: (p) => p.invoiceNo ?? '–' },
+        ],
+        empty: 'No billable lines yet',
+      });
+      const invoices = new Grid({
+        rowKey: (i) => i.no,
+        columns: [
+          { key: 'no', label: 'No.', value: (i) => i.no },
+          { key: 'billTo', label: 'Bill-to', value: (i) => i.billTo },
+          { key: 'amount', label: 'Amount', value: (i) => i.amount, text: (i) => money(i.amount), num: true },
+          { key: 'posted', label: 'Posted', value: (i) => i.postedAt, text: (i) => time(i.postedAt) },
+        ],
+        empty: 'Not invoiced yet',
+      });
+      const totals = el('p', 'Loading…', 'totals');
+      node.append(el('h3', 'Job ledger entries (item usage)'), usage.el, el('h3', 'Job planning lines (billable)'), planning.el,
+        el('h3', 'Posted sales invoices'), invoices.el, totals);
+      const refresh = async () => {
+        const j = await getJson(`/job/jobs/${job.no}`);
+        usage.setRows(j.itemUsage); planning.setRows(j.planningLines); invoices.setRows(j.invoices);
+        totals.textContent = `Status ${j.status} · usage ${money(j.totals.usage)} · billable ${money(j.totals.billable)} · invoiced ${money(j.totals.invoiced)}`;
+      };
+      refresh();
+      return { node, refresh };
     }
 
-    async function load() {
-      const [jobs, customers] = await Promise.all([fetch('/job/jobs').then((r) => r.json()), fetch('/cliniccommercial/customers').then((r) => r.json())]);
-      $('jobs').replaceChildren(...jobs.map((j) => {
-        const no = el('td');
-        const a = Object.assign(el('a', j.no), { href: '#' });
-        a.onclick = (e) => { e.preventDefault(); showJob(j.no); };
-        no.append(a);
-        return row(no, el('td', j.description), el('td', j.customerNo), el('td', j.jobTemplate), el('td', j.status), el('td', time(j.createdAt)));
-      }));
-      if (!jobs.length) $('jobs').replaceChildren(row(Object.assign(el('td', 'None'), { colSpan: 6 })));
-      $('customers').replaceChildren(...customers.map((c) => row(el('td', c.no), el('td', c.name), el('td', c.address ?? ''), el('td', c.externalId ?? ''), el('td', time(c.createdAt)))));
-      if (openJob) showJob(openJob);
+    // ---- The page's tables ----
+    let customersByNo = new Map();
+    let allJobs = [];
 
-      const [ex, map] = await Promise.all([fetch('/setup/integrationExceptions').then((r) => r.json()), fetch('/setup/mappingSetup').then((r) => r.json())]);
-      $('exceptions').replaceChildren(...ex.map((x) => {
-        const td = el('td');
-        if (x.status === 'Open') {
+    const jobs = new Grid({
+      rowKey: (j) => j.no,
+      sort: { key: 'created', dir: -1 },
+      placeholder: 'Filter jobs…',
+      detail: jobDetail,
+      columns: [
+        { key: 'no', label: 'No.', value: (j) => j.no },
+        { key: 'desc', label: 'Description', value: (j) => j.description },
+        { key: 'customer', label: 'Customer', value: (j) => j.customerNo, text: (j) => `${j.customerNo} · ${customersByNo.get(j.customerNo)?.name ?? ''}` },
+        { key: 'template', label: 'Template', value: (j) => j.jobTemplate },
+        { key: 'status', label: 'Status', value: (j) => j.status },
+        { key: 'created', label: 'Created', value: (j) => j.createdAt, text: (j) => time(j.createdAt) },
+      ],
+    });
+
+    const customers = new Grid({
+      rowKey: (c) => c.no,
+      sort: { key: 'no', dir: -1 },
+      placeholder: 'Filter customers…',
+      detail: (c) => {
+        const g = new Grid({
+          rowKey: (j) => j.no,
+          columns: [
+            { key: 'no', label: 'Job', value: (j) => j.no },
+            { key: 'desc', label: 'Description', value: (j) => j.description },
+            { key: 'status', label: 'Status', value: (j) => j.status },
+            { key: 'created', label: 'Created', value: (j) => j.createdAt, text: (j) => time(j.createdAt) },
+          ],
+          empty: 'No jobs',
+        });
+        const refresh = () => g.setRows(allJobs.filter((j) => j.customerNo === c.no));
+        const node = el('div');
+        node.append(el('h3', 'Jobs for this customer'), g.el);
+        refresh();
+        return { node, refresh };
+      },
+      columns: [
+        { key: 'no', label: 'No.', value: (c) => c.no },
+        { key: 'name', label: 'Name', value: (c) => c.name },
+        { key: 'address', label: 'Address', value: (c) => c.address ?? '' },
+        { key: 'ext', label: 'External id', value: (c) => c.externalId ?? '' },
+        { key: 'jobs', label: 'Jobs', value: (c) => allJobs.filter((j) => j.customerNo === c.no).length, num: true },
+        { key: 'created', label: 'Created', value: (c) => c.createdAt, text: (c) => time(c.createdAt) },
+      ],
+    });
+
+    const items = new Grid({
+      rowKey: (i) => i.no,
+      sort: { key: 'no', dir: 1 },
+      placeholder: 'Filter items…',
+      columns: [
+        { key: 'no', label: 'No.', value: (i) => i.no },
+        { key: 'desc', label: 'Description', value: (i) => i.description },
+        { key: 'cat', label: 'Category', value: (i) => i.itemCategory },
+        { key: 'hcpcs', label: 'HCPCS', value: (i) => i.hcpcs ?? '' },
+        { key: 'tracking', label: 'Tracking', value: (i) => i.tracking ?? '' },
+        { key: 'price', label: 'Unit price', value: (i) => i.unitPrice, text: (i) => money(i.unitPrice), num: true },
+        { key: 'stock', label: 'In stock', value: (i) => i.inventory, num: true, cls: (i) => (i.inventory <= 0 ? 'err' : '') },
+      ],
+    });
+
+    const exceptions = new Grid({
+      rowKey: (x) => `${x.sourceType}|${x.kind}|${x.externalValue}`,
+      sort: { key: 'status', dir: 1 },
+      placeholder: 'Filter exceptions…',
+      columns: [
+        { key: 'source', label: 'Source', value: (x) => x.sourceType },
+        { key: 'kind', label: 'Kind', value: (x) => x.kind },
+        { key: 'ext', label: 'External code', value: (x) => x.externalValue },
+        { key: 'status', label: 'Status', value: (x) => x.status, cls: (x) => x.status },
+        { key: 'seen', label: 'Seen', value: (x) => x.occurrences, text: (x) => `${x.occurrences}×`, num: true },
+        { key: 'last', label: 'Last', value: (x) => x.resolvedAt ?? x.lastSeen, text: (x) => time(x.resolvedAt ?? x.lastSeen) },
+        { key: 'action', label: '', value: () => '', sortable: false, cell: (x) => {
+          if (x.status !== 'Open') return el('span');
           const b = el('button', 'Map…', 'small');
           b.onclick = () => {
             const f = $('form');
             f.sourceType.value = x.sourceType; f.kind.value = x.kind; f.externalValue.value = x.externalValue;
+            f.scrollIntoView({ behavior: 'smooth', block: 'center' });
             f.localValue.focus();
           };
-          td.append(b);
-        }
-        return row(el('td', x.sourceType), el('td', x.kind), el('td', x.externalValue), el('td', x.status, x.status),
-          el('td', `${x.occurrences}×`), el('td', time(x.resolvedAt ?? x.lastSeen)), td);
-      }));
-      if (!ex.length) $('exceptions').replaceChildren(row(Object.assign(el('td', 'None'), { colSpan: 7 })));
-      $('mapping').replaceChildren(...map.map((m) => row(el('td', m.sourceType), el('td', m.kind), el('td', m.externalValue), el('td', m.localValue), el('td', time(m.modifiedAt)))));
+          return b;
+        } },
+      ],
+    });
+
+    const mapping = new Grid({
+      rowKey: (m) => `${m.sourceType}|${m.kind}|${m.externalValue}`,
+      sort: { key: 'modified', dir: -1 },
+      placeholder: 'Filter mappings…',
+      columns: [
+        { key: 'source', label: 'Source', value: (m) => m.sourceType },
+        { key: 'kind', label: 'Kind', value: (m) => m.kind },
+        { key: 'ext', label: 'External value', value: (m) => m.externalValue },
+        { key: 'local', label: 'Local value', value: (m) => m.localValue },
+        { key: 'modified', label: 'Modified', value: (m) => m.modifiedAt, text: (m) => time(m.modifiedAt) },
+      ],
+    });
+
+    $('jobs').append(jobs.el); $('customers').append(customers.el); $('items').append(items.el);
+    $('exceptions').append(exceptions.el); $('mapping').append(mapping.el);
+
+    async function load() {
+      const [j, c, i, ex, map] = await Promise.all([
+        getJson('/job/jobs'), getJson('/cliniccommercial/customers'), getJson('/cliniccommercial/items'),
+        getJson('/setup/integrationExceptions'), getJson('/setup/mappingSetup'),
+      ]);
+      allJobs = j;
+      customersByNo = new Map(c.map((x) => [x.no, x]));
+      jobs.setRows(j); jobs.refreshOpen();
+      customers.setRows(c); customers.refreshOpen();
+      items.setRows(i);
+      exceptions.setRows(ex);
+      mapping.setRows(map);
+      $('itemList').replaceChildren(...i.map((x) => Object.assign(document.createElement('option'), { value: x.no, label: x.description })));
     }
+
     $('form').onsubmit = async (e) => {
       e.preventDefault();
       const r = await fetch('/setup/mappingSetup', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(new FormData(e.target))) }).then((x) => x.json());
@@ -135,8 +365,7 @@
       $('msg').textContent = r.error ?? `Saved${r.exceptionsResolved ? ` · ${r.exceptionsResolved} exception resolved` : ''}`;
       if (!r.error) { e.target.externalValue.value = ''; e.target.localValue.value = ''; load(); }
     };
-    fetch('/cliniccommercial/items').then((r) => r.json()).then((items) =>
-      $('items').replaceChildren(...items.map((i) => Object.assign(document.createElement('option'), { value: i.no, label: i.description }))));
+
     load();
     setInterval(load, 3000);
   </script>
