@@ -42,6 +42,8 @@ Everything is synthetic: Synthea patients, fake personnummer, simulated ClinicBu
 3. **Orders** tab → **New order**: a below-knee prosthesis, side, the diagnosis from the referral, items from the catalogue.
    *Say:* "The catalogue and stock come from Business Central. The clinic never logs into BC."
 4. Move the order: evaluation → measurement → fabrication → fitting → **delivered**.
+   *Say:* "BC opens the case the moment we order, and books the items and invoices the moment we deliver."
+   (Create order → customer + empty job in BC. Delivered → item usage, insurer share, patient invoice, job completed. About 15 s later BC's Job Queue invoices it.)
 5. **Scroll to the bottom** of the order page, below *History*, to the card **Business Central · Job J000…**: the messages sent (customer, job, items, reimbursement, co-payment) and the BC job with item usage and invoices.
 6. **Tab 3, BC** → **Jobs** → click the new job: item usage with serial numbers, the insurer's and patient's share, then the invoices (BC's Job Queue invoices within about 15 s).
    *Say:* "Finance didn't type anything. The patient case is a job, and the invoices made themselves."
