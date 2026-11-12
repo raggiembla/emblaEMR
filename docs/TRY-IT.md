@@ -16,7 +16,7 @@ Start everything with `npm run dev` (nine processes), then follow the tours belo
 1. Sign in at http://localhost:5174 as `cpo@boston.example` (a prosthetist in the Boston clinic).
 2. **Patients** → filter on O&P patients → open one → **Orders** tab → create a new order (e.g. a below-knee prosthesis) and add items from the catalogue.
 3. Move the order through the workflow: evaluation → measurement → fabrication → fitting → delivered.
-4. On the order, open **Order → Business Central**: you see each message sent to BC (create customer, create job, post items), its status and attempts, and the BC job with item usage and invoices.
+4. On the order page, **scroll to the bottom**, below *History*, to the card titled **Business Central · Job J000…** (it appears once the order is created). There you see each message sent to BC (create customer, create job, post items), its status and attempts, and the BC job with item usage and invoices.
 5. Open BC itself at http://localhost:4100 → **Jobs**, and click your job: the job ledger entries, the planning lines (insurer's and patient's share) and the posted invoices. **Customers** shows what BC knows about the patient.
 6. Sign in as `billing@boston.example` to see the same patient from billing's side.
 

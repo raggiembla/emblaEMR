@@ -13,7 +13,7 @@ The detailed documentation of the services, moved from the root README on 12.11.
 | **Patient chart** | Header (MRN, DOB, insurance, address) + tabs: Summary · Visits · Conditions · Procedures · Measurements · Orders · Billing |
 | **Orders** (phase 2) | Work queue of open prosthesis/orthosis orders. New order from the patient's Orders tab: type, side, diagnosis, items from the catalogue (HCPCS L-codes) |
 | **Order** (phase 2) | Workflow referral → evaluation → measurement → fabrication → fitting → delivered (or cancelled), measurements, items with insurance/patient estimate, and a history of every change |
-| **Order → Business Central** (phase 3) | The messages sent for the order (status, attempts, errors, retry) and the BC job itself: item usage with serial numbers, planning lines, invoices |
+| **Business Central card on the order** (phase 3) | At the bottom of the order page, titled *Business Central · Job J000…*. The messages sent for the order (status, attempts, errors, retry) and the BC job itself: item usage with serial numbers, planning lines, invoices |
 | **Integration** (phase 3) | Gateway and BC health, catalogue sync, the outbox, BC's API Log, webhooks received, and a switch that makes BC fail on purpose |
 | **Audit log** (phase 4) | For clinic admins: the clinic's users, and every access to patient data, allowed or denied |
 
