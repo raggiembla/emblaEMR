@@ -40,25 +40,46 @@
     button.small { padding: 3px 9px; font-size: 13px; }
     .err { color: var(--bad); } .ok { color: var(--good); }
     .totals { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+    nav.tabs { display: flex; gap: 2px; background: var(--surface); border-bottom: 1px solid var(--line); padding: 0 16px; position: sticky; top: 0; z-index: 1; }
+    nav.tabs a { padding: 10px 16px; color: var(--muted); text-decoration: none; font-weight: 600; border-bottom: 3px solid transparent; display: flex; gap: 8px; align-items: center; }
+    nav.tabs a:hover { color: var(--ink); }
+    nav.tabs a.active { color: var(--accent); border-bottom-color: var(--accent); }
+    .badge { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--line); color: var(--ink); }
+    .badge.alert { background: var(--bad); color: var(--bg); }
+    .panel[hidden] { display: none; }
+    a.link { color: var(--accent); font-weight: 600; }
   </style>
 </head>
 <body>
   <header><h1>Business Central <small>(simulated) · Jobs, customers and integration setup</small></h1></header>
+  <nav class="tabs" id="tabs">
+    <a href="#jobs" data-tab="jobs">Jobs <span class="badge" id="count-jobs"></span></a>
+    <a href="#customers" data-tab="customers">Customers <span class="badge" id="count-customers"></span></a>
+    <a href="#items" data-tab="items">Items <span class="badge" id="count-items"></span></a>
+    <a href="#integration" data-tab="integration">Integration <span class="badge" id="count-integration"></span></a>
+  </nav>
   <main>
+    <section class="panel" id="tab-jobs">
     <h2>Jobs</h2>
     <p class="note">One job per patient case, created by the EMRs through the Job API. Newer versions of real BC call these
       <b>Projects</b>. Click a job to see what was posted to it, right below the line. Click a column heading to sort.</p>
     <div id="jobs"></div>
+    </section>
 
+    <section class="panel" id="tab-customers" hidden>
     <h2>Customers</h2>
     <p class="note">Patients become customers so BC can invoice their share. Only name, address and the EMR's id reach BC.
       Click a customer to see their jobs.</p>
     <div id="customers"></div>
+    </section>
 
+    <section class="panel" id="tab-items" hidden>
     <h2>Items</h2>
     <p class="note">The item list the EMRs fetch (Get Items). Stock goes down when items are posted to a job.</p>
     <div id="items"></div>
+    </section>
 
+    <section class="panel" id="tab-integration" hidden>
     <h2>Integration exceptions</h2>
     <p class="note">Calls that BC rejected because a code from a clinic system has no mapping. Click <b>Map…</b> and add the
       mapping below: the exception is resolved, and the integration picks the parked messages up again by itself.</p>
@@ -74,6 +95,7 @@
       <button>Save</button> <span id="msg"></span>
     </form>
     <div id="mapping"></div>
+    </section>
   </main>
   <script type="module">
     const $ = (id) => document.getElementById(id);
@@ -111,6 +133,8 @@
       textOf(c, r) { return String(c.text ? c.text(r) : (c.value(r) ?? '')); }
 
       setRows(rows) { this.rows = rows; this.render(); }
+
+      setFilter(text) { this.input.value = text; this.filter = text.trim().toLowerCase(); this.render(); }
 
       /** Refreshes the detail panels of the rows that are open. */
       refreshOpen() { for (const k of this.open) this.panels.get(k)?.refresh(); }
@@ -249,7 +273,12 @@
       columns: [
         { key: 'no', label: 'No.', value: (j) => j.no },
         { key: 'desc', label: 'Description', value: (j) => j.description },
-        { key: 'customer', label: 'Customer', value: (j) => j.customerNo, text: (j) => `${j.customerNo} · ${customersByNo.get(j.customerNo)?.name ?? ''}` },
+        { key: 'customer', label: 'Customer', value: (j) => j.customerNo, text: (j) => `${j.customerNo} · ${customersByNo.get(j.customerNo)?.name ?? ''}`,
+          cell: (j) => {
+            const a = Object.assign(el('a', `${j.customerNo} · ${customersByNo.get(j.customerNo)?.name ?? ''}`, 'link'), { href: '#customers', title: 'Open this customer' });
+            a.onclick = (e) => { e.preventDefault(); showCustomer(j.customerNo); };
+            return a;
+          } },
         { key: 'template', label: 'Template', value: (j) => j.jobTemplate },
         { key: 'status', label: 'Status', value: (j) => j.status },
         { key: 'created', label: 'Created', value: (j) => j.createdAt, text: (j) => time(j.createdAt) },
@@ -343,6 +372,29 @@
     $('jobs').append(jobs.el); $('customers').append(customers.el); $('items').append(items.el);
     $('exceptions').append(exceptions.el); $('mapping').append(mapping.el);
 
+    // ---- Tabs: one per BC page. The URL hash (#jobs, #customers, #items, #integration) picks the tab. ----
+    const TABS = ['jobs', 'customers', 'items', 'integration'];
+    function showTab() {
+      const tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'jobs';
+      for (const t of TABS) $(`tab-${t}`).hidden = t !== tab;
+      for (const a of document.querySelectorAll('#tabs a')) a.classList.toggle('active', a.dataset.tab === tab);
+    }
+    window.addEventListener('hashchange', showTab);
+    showTab();
+
+    /** From a job's customer link: the Customers tab, filtered to that customer, with its jobs open. */
+    function showCustomer(no) {
+      customers.open.add(no);
+      customers.setFilter(no);
+      customers.refreshOpen();
+      location.hash = 'customers';
+    }
+
+    function setCount(id, text, alert = false) {
+      $(id).textContent = text;
+      $(id).className = `badge${alert ? ' alert' : ''}`;
+    }
+
     async function load() {
       const [j, c, i, ex, map] = await Promise.all([
         getJson('/job/jobs'), getJson('/cliniccommercial/customers'), getJson('/cliniccommercial/items'),
@@ -355,6 +407,12 @@
       items.setRows(i);
       exceptions.setRows(ex);
       mapping.setRows(map);
+      const open = ex.filter((x) => x.status === 'Open').length;
+      const outOfStock = i.filter((x) => x.inventory <= 0).length;
+      setCount('count-jobs', String(j.length));
+      setCount('count-customers', String(c.length));
+      setCount('count-items', outOfStock ? `${outOfStock} out of stock` : String(i.length), outOfStock > 0);
+      setCount('count-integration', open ? `${open} open` : '0', open > 0);
       $('itemList').replaceChildren(...i.map((x) => Object.assign(document.createElement('option'), { value: x.no, label: x.description })));
     }
 

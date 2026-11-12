@@ -25,7 +25,7 @@ Everything is synthetic: Synthea patients, fake personnummer, simulated ClinicBu
 5. Open these tabs, in this order, and zoom the browser to 125% so the room can read it:
    1. emblaEMR, signed in as `frontdesk@boston.example` (password `embla`); you switch to `cpo@boston.example` after registering
    2. emblaEMR in a **second window** (sign-in is per tab), signed in as `billing@boston.example`
-   3. Business Central: http://localhost:4100
+   3. Business Central: http://localhost:4100/#jobs (tabs: Jobs, Customers, Items, Integration; the Items tab shows if anything is out of stock)
    4. ClinicBuddy: http://localhost:4500
    5. Translator: http://localhost:4600
 6. **Dry run once:** create an order and deliver it, so you know the clicks. That order stays as a "previous patient".
@@ -45,9 +45,9 @@ Everything is synthetic: Synthea patients, fake personnummer, simulated ClinicBu
    *Say:* "BC opens the case the moment we order, and books the items and invoices the moment we deliver."
    (Create order → customer + empty job in BC. Delivered → item usage, insurer share, patient invoice, job completed. About 15 s later BC's Job Queue invoices it.)
 5. **Scroll to the bottom** of the order page, below *History*, to the card **Business Central · Job J000…**: the messages sent (customer, job, items, reimbursement, co-payment) and the BC job with item usage and invoices.
-6. **Tab 3, BC** → **Jobs** → click the new job: item usage with serial numbers, the insurer's and patient's share, then the invoices (BC's Job Queue invoices within about 15 s).
+6. **Tab 3, BC** → **Jobs** tab → click the new job line; the details open right below it: item usage with serial numbers, the insurer's and patient's share, then the invoices (BC's Job Queue invoices within about 15 s).
    *Say:* "Finance didn't type anything. The patient case is a job, and the invoices made themselves."
-7. **Customers** in BC: *"This is all BC knows about the patient we registered five minutes ago: name and address. No diagnosis, no date of birth."*
+7. Click the job's **customer** (a link): the **Customers** tab opens on that patient. *"This is all BC knows about the patient we registered five minutes ago: name and address. No diagnosis, no date of birth."*
 
 ## Act 2: a Stockholm visit with an unknown code (3 min)
 
@@ -59,7 +59,7 @@ Everything is synthetic: Synthea patients, fake personnummer, simulated ClinicBu
 3. Back in ClinicBuddy: **Simulate a visit with an unmapped article** (`CB-KOM-20`).
 4. Translator: the case is **parked**. BC answered "mapping missing".
    *Say:* "BC refuses a code it doesn't know. Nothing wrong gets booked."
-5. **Tab 3, BC** → **Integration exceptions**: the unknown code is there. → **Mapping Setup**: add Source Type `CLINICBUDDY`, External Value `CB-KOM-20` → a BC item (e.g. `ORT-2001`). **Save**.
+5. **Tab 3, BC**: the **Integration** tab now shows a red "1 open". Open it: the unknown code is under *Integration exceptions*. Click **Map…**, and in **Mapping Setup** add Source Type `CLINICBUDDY`, External Value `CB-KOM-20` → a BC item (e.g. `ORT-2001`). **Save**.
 6. Wait up to 30 s: the case completes **by itself**.
    *Say:* "Finance fixed it in BC, in their own tool. Nobody touched IT. The clinical note never left ClinicBuddy."
 

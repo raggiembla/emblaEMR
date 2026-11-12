@@ -9,7 +9,7 @@ Start everything with `npm run dev` (nine processes), then follow the tours belo
 | http://localhost:5174 | emblaEMR: an O&P EMR like **Nymbl** (US, EU, AU clinics) |
 | http://localhost:4500 | **ClinicBuddy**, the Scandinavian EMR (simulated) |
 | http://localhost:4600 | The **translator**: the Embla-owned adapter from the ClinicBuddy → BC architecture (option B) |
-| http://localhost:4100 | **Business Central**: integration exceptions and Mapping Setup |
+| http://localhost:4100 | **Business Central**: tabs for Jobs, Customers, Items and Integration (exceptions and Mapping Setup). Every table can be filtered and sorted |
 
 ## Tour 1: from a prosthesis order to a BC job (Nymbl-style)
 
@@ -17,7 +17,7 @@ Start everything with `npm run dev` (nine processes), then follow the tours belo
 2. **Patients** → filter on O&P patients → open one → **Orders** tab → create a new order (e.g. a below-knee prosthesis) and add items from the catalogue.
 3. Move the order through the workflow: evaluation → measurement → fabrication → fitting → delivered.
 4. On the order page, **scroll to the bottom**, below *History*, to the card titled **Business Central · Job J000…** (it appears once the order is created). There you see each message sent to BC (create customer, create job, post items), its status and attempts, and the BC job with item usage and invoices.
-5. Open BC itself at http://localhost:4100 → **Jobs**, and click your job: the job ledger entries, the planning lines (insurer's and patient's share) and the posted invoices. **Customers** shows what BC knows about the patient.
+5. Open BC itself at http://localhost:4100 → **Jobs** tab, and click your job: right below the line you see the job ledger entries, the planning lines (insurer's and patient's share) and the posted invoices. Click the job's customer to see, on the **Customers** tab, what BC knows about the patient.
 6. Sign in as `billing@boston.example` to see the same patient from billing's side.
 
 **Look for:** which EMR events cause which BC calls, and how little patient data goes to BC (name and address only).
@@ -41,7 +41,7 @@ The failure rate lives in BC's memory: restarting BC sets it back to 0%.
 2. In the translator (http://localhost:4600), watch the messages go to BC and the case reconcile against its BC job.
 3. Back in ClinicBuddy, use the button that adds an **unmapped article** (`CB-KOM-20`) to a case.
 4. The translator **parks** the case: BC answered `MAPPING_MISSING`.
-5. In BC (http://localhost:4100), open **Integration exceptions**, then add the missing line in **Mapping Setup** (Source Type `CLINICBUDDY`, External Value `CB-KOM-20` → a BC item).
+5. In BC, open the **Integration** tab (http://localhost:4100/#integration; it shows "1 open"), click **Map…** on the exception, then add the missing line in **Mapping Setup** (Source Type `CLINICBUDDY`, External Value `CB-KOM-20` → a BC item).
 6. Within 30 seconds the case completes by itself. Nobody touches the translator.
 
 **Look for:** the mapping lives in BC, where Finance owns it, not in the middle. That is the main point of ADR-0001.
