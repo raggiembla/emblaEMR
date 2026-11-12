@@ -12,7 +12,7 @@ Everything is synthetic: Synthea patients, fake personnummer, simulated ClinicBu
 | 0–5 min | Slides 1–4: the problem, the idea, the nine services | Slides |
 | 5–6 min | Slide 5: the three acts | Slides |
 | 6–17 min | **Live demo:** acts 1, 2, 3, then a look behind the scenes | Browser |
-| 16–22 min | Slides 6–9: HIPAA/GDPR, AI, use cases, what's proven | Slides |
+| 17–22 min | Slides 6–9: HIPAA/GDPR, what's proven, AI, use cases | Slides |
 | 22–25 min | Slide 10: the ask, then questions | Slides |
 
 ## Before the meeting (15 minutes earlier)

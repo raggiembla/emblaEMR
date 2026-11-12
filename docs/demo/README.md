@@ -19,9 +19,9 @@ HIPAA and GDPR principles built in. The goal is approval for a pilot with one Sc
 | 4 | `services` | Nine services that mirror the real landscape (Synthea named here) |
 | 5 | `demo` | Three acts: new patient → BC job; Scandinavian visit with an unknown code; BC goes down |
 | 6 | `trust` | Designed around HIPAA and GDPR principles |
-| 7 | `ai` | AI does the paperwork, the clinician decides |
-| 8 | `usecases` | Six things the same foundation makes possible ("Shown today" / "Next") |
-| 9 | `proven` | The pattern works. Next, the real systems |
+| 7 | `proven` | The pattern works. Next, the real systems |
+| 8 | `ai` | AI does the paperwork, the clinician decides |
+| 9 | `usecases` | Six things the same foundation makes possible ("Shown today" / "Next") |
 | 10 | `ask` | Let's pilot it with one Scandinavian clinic |
 
 ## The demo in one line per act
