@@ -137,7 +137,7 @@ app.use(express.static(path.join(here, '..', 'public')));
 app.use((req, res, next) => {
   const started = Date.now();
   res.on('finish', () => {
-    if (req.path === '/health' || req.path.startsWith('/admin') || req.path.startsWith('/setup')) return;
+    if (req.path === '/health' || req.path.startsWith('/admin') || req.path.startsWith('/setup') || req.path.startsWith('/purchasing')) return;
     // Reads from BC's own pages (not through the gateway) are not integration traffic.
     if (req.method === 'GET' && !req.get('x-consumer')) return;
     db.prepare(
@@ -150,7 +150,8 @@ app.use((req, res, next) => {
 });
 
 app.use((req, res, next) => {
-  if (req.method !== 'POST' || req.path.startsWith('/admin') || req.path.startsWith('/setup') || Math.random() >= chaos.failureRate) return next();
+  // Only integration calls fail; BC's own pages (setup, purchasing) and the simulation controls always work.
+  if (req.method !== 'POST' || req.path.startsWith('/admin') || req.path.startsWith('/setup') || req.path.startsWith('/purchasing') || Math.random() >= chaos.failureRate) return next();
   if (Math.random() < 0.5) {
     res.locals.error = 'Injected failure before processing';
     return res.status(503).json({ error: 'Service temporarily unavailable (injected failure)' });
@@ -185,8 +186,10 @@ app.get('/health', (_req, res) => res.json({ status: 'UP', system: 'Business Cen
 app.get('/cliniccommercial/items', route((req) => {
   const items = db.prepare(
     `SELECT i.no, i.description, i.item_category AS itemCategory, i.order_type AS orderType, i.hcpcs,
-            i.unit_price AS unitPrice, i.tracking, COALESCE(SUM(s.qty), 0) AS inventory
-     FROM items i LEFT JOIN item_stock s ON s.item_no = i.no GROUP BY i.no ORDER BY i.no`,
+            i.unit_price AS unitPrice, i.tracking, COALESCE((SELECT SUM(qty) FROM item_stock WHERE item_no = i.no), 0) AS inventory,
+            i.reorder_point AS reorderPoint, i.reorder_qty AS reorderQty,
+            COALESCE((SELECT SUM(qty) FROM purchase_orders WHERE item_no = i.no AND status = 'Open'), 0) AS onOrder
+     FROM items i ORDER BY i.no`,
   ).all();
   const { sourceType } = req.query;
   if (!sourceType) return items;
@@ -370,6 +373,98 @@ app.get('/setup/integrationExceptions', route((req) =>
             first_seen AS firstSeen, last_seen AS lastSeen, last_path AS lastPath, resolved_at AS resolvedAt
      FROM integration_exceptions WHERE (? IS NULL OR status = ?) ORDER BY status DESC, last_seen DESC`,
   ).all(req.query.status ?? null, req.query.status ?? null)));
+
+// ---- Purchasing: replenishment (BC pages) ----
+// A slice of what the Clinic ERP Template's Purchasing block does: items at or below their reorder point get a
+// purchase suggestion (like BC's Requisition Worksheet), a suggestion becomes a purchase order, and receiving the
+// order puts the items on stock (PO Receipt). Vendors are generic placeholders; real vendors come from Profisee.
+
+const vendorFor = (item) => (item.order_type === 'prosthesis' ? 'Prosthetics supplier' : 'Orthotics supplier');
+
+const poJson = (p) => ({
+  no: p.no, itemNo: p.item_no, description: p.description, location: p.location, quantity: p.qty, vendor: p.vendor,
+  status: p.status, source: p.source, unitPrice: p.unit_price, amount: round(p.qty * (p.unit_price ?? 0)),
+  createdAt: p.created_at, receivedAt: p.received_at,
+});
+
+/** Items whose stock plus what is already on order is at or below the reorder point. */
+function suggestions() {
+  return db.prepare(
+    `SELECT i.no, i.description, i.order_type, i.unit_price, i.reorder_point, i.reorder_qty,
+            COALESCE((SELECT SUM(qty) FROM item_stock WHERE item_no = i.no AND location = 'MAIN'), 0) AS stock,
+            COALESCE((SELECT SUM(qty) FROM purchase_orders WHERE item_no = i.no AND status = 'Open'), 0) AS on_order
+     FROM items i ORDER BY i.no`,
+  ).all()
+    .filter((i) => i.stock + i.on_order <= i.reorder_point)
+    .map((i) => {
+      // Order back up to reorder point + reorder quantity.
+      const suggestedQty = Math.max(1, i.reorder_point + i.reorder_qty - i.stock - i.on_order);
+      return {
+        itemNo: i.no, description: i.description, location: 'MAIN', inventory: i.stock, onOrder: i.on_order,
+        reorderPoint: i.reorder_point, reorderQty: i.reorder_qty, suggestedQty,
+        vendor: vendorFor(i), unitPrice: i.unit_price, amount: round(suggestedQty * i.unit_price),
+      };
+    });
+}
+
+function createPo(itemNo, quantity, location, source) {
+  const item = db.prepare('SELECT * FROM items WHERE no = ?').get(itemNo ?? '');
+  if (!item) throw new HttpError(400, `Item ${itemNo} does not exist`);
+  if (!Number.isInteger(quantity) || quantity < 1) throw new HttpError(400, 'quantity must be a positive integer');
+  const no = nextNo('purchase_orders', 'PO-');
+  db.prepare(
+    `INSERT INTO purchase_orders (no, item_no, location, qty, vendor, status, source, created_at)
+     VALUES (?, ?, ?, ?, ?, 'Open', ?, ?)`,
+  ).run(no, item.no, location, quantity, vendorFor(item), source, now());
+  return no;
+}
+
+const getPo = (no) => db.prepare(
+  'SELECT p.*, i.description, i.unit_price FROM purchase_orders p JOIN items i ON i.no = p.item_no WHERE p.no = ?',
+).get(no);
+
+app.get('/purchasing/suggestions', route(() => suggestions()));
+
+app.get('/purchasing/orders', route(() =>
+  db.prepare(
+    `SELECT p.*, i.description, i.unit_price FROM purchase_orders p JOIN items i ON i.no = p.item_no
+     ORDER BY p.status = 'Received', p.created_at DESC`,
+  ).all().map(poJson)));
+
+// A purchase order for one item, by hand or from a suggestion.
+app.post('/purchasing/orders', route((req) => {
+  const { itemNo, quantity, location = 'MAIN' } = req.body ?? {};
+  return poJson(getPo(createPo(itemNo, Number(quantity), location, 'Manual')));
+}));
+
+// "Carry Out Action Message": one purchase order per current suggestion.
+app.post('/purchasing/suggestions/order', route(() => transaction(() =>
+  suggestions().map((s) => poJson(getPo(createPo(s.itemNo, s.suggestedQty, s.location, 'Suggestion')))))));
+
+// PO Receipt: the goods arrive and go on stock.
+app.post('/purchasing/orders/:no/receive', route((req) => {
+  const po = getPo(req.params.no);
+  if (!po) throw new HttpError(404, `Purchase order ${req.params.no} does not exist`);
+  if (po.status === 'Received') return poJson(po);
+  return transaction(() => {
+    db.prepare(
+      'INSERT INTO item_stock (item_no, location, qty) VALUES (?, ?, ?) ON CONFLICT (item_no, location) DO UPDATE SET qty = qty + excluded.qty',
+    ).run(po.item_no, po.location, po.qty);
+    db.prepare("UPDATE purchase_orders SET status = 'Received', received_at = ? WHERE no = ?").run(now(), po.no);
+    return poJson(getPo(po.no));
+  });
+}));
+
+// Planning fields on the item card.
+app.put('/purchasing/items/:no/planning', route((req) => {
+  const { reorderPoint, reorderQty } = req.body ?? {};
+  if (!db.prepare('SELECT 1 FROM items WHERE no = ?').get(req.params.no)) throw new HttpError(404, `Item ${req.params.no} does not exist`);
+  if (!Number.isInteger(reorderPoint) || reorderPoint < 0 || !Number.isInteger(reorderQty) || reorderQty < 1) {
+    throw new HttpError(400, 'reorderPoint (0 or more) and reorderQty (1 or more) must be whole numbers');
+  }
+  db.prepare('UPDATE items SET reorder_point = ?, reorder_qty = ? WHERE no = ?').run(reorderPoint, reorderQty, req.params.no);
+  return { itemNo: req.params.no, reorderPoint, reorderQty };
+}));
 
 // ---- Admin (simulation only, not part of BC) ----
 

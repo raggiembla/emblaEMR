@@ -13,7 +13,7 @@
     h1 { font-size: 18px; margin: 0; } h1 small { font-weight: 400; opacity: .85; }
     h2 { font-size: 16px; margin: 28px 0 6px; }
     h3 { font-size: 13px; margin: 14px 0 6px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
-    main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+    main { max-width: 1400px; margin: 0 auto; padding: 16px; }
     .note { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
     .toolbar { display: flex; gap: 10px; align-items: center; margin: 6px 0; }
     .toolbar input { width: 260px; max-width: 100%; }
@@ -40,6 +40,10 @@
     button.small { padding: 3px 9px; font-size: 13px; }
     .err { color: var(--bad); } .ok { color: var(--good); }
     .totals { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+    td.nowrap { white-space: nowrap; }
+    td.mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+    .options { display: flex; gap: 16px; font-size: 13px; color: var(--muted); margin: 4px 0; }
+    .options label { flex-direction: row; gap: 6px; align-items: center; font-size: 13px; }
     nav.tabs { display: flex; gap: 2px; background: var(--surface); border-bottom: 1px solid var(--line); padding: 0 16px; position: sticky; top: 0; z-index: 1; }
     nav.tabs a { padding: 10px 16px; color: var(--muted); text-decoration: none; font-weight: 600; border-bottom: 3px solid transparent; display: flex; gap: 8px; align-items: center; }
     nav.tabs a:hover { color: var(--ink); }
@@ -56,7 +60,9 @@
     <a href="#jobs" data-tab="jobs">Jobs <span class="badge" id="count-jobs"></span></a>
     <a href="#customers" data-tab="customers">Customers <span class="badge" id="count-customers"></span></a>
     <a href="#items" data-tab="items">Items <span class="badge" id="count-items"></span></a>
+    <a href="#purchasing" data-tab="purchasing">Purchasing <span class="badge" id="count-purchasing"></span></a>
     <a href="#integration" data-tab="integration">Integration <span class="badge" id="count-integration"></span></a>
+    <a href="#apilog" data-tab="apilog">API Log <span class="badge" id="count-apilog"></span></a>
   </nav>
   <main>
     <section class="panel" id="tab-jobs">
@@ -75,8 +81,33 @@
 
     <section class="panel" id="tab-items" hidden>
     <h2>Items</h2>
-    <p class="note">The item list the EMRs fetch (Get Items). Stock goes down when items are posted to a job.</p>
+    <p class="note">The item list the EMRs fetch (Get Items). Stock goes down when items are posted to a job. When stock plus
+      what is on order falls to the <b>reorder point</b>, the item shows up on the Purchasing tab.</p>
     <div id="items"></div>
+    </section>
+
+    <section class="panel" id="tab-purchasing" hidden>
+    <h2>Purchase suggestions</h2>
+    <p class="note">Items at or below their reorder point, counting what is already on order (like BC's Requisition Worksheet).
+      Ordering brings stock back up to reorder point + reorder quantity. In the Clinic ERP Template, clinics request items in
+      the Purchase Module and vendors come from Profisee; here the vendors are placeholders.</p>
+    <div class="toolbar"><button id="orderAll">Create purchase orders for all suggestions</button> <span id="poMsg"></span></div>
+    <div id="suggestions"></div>
+    <h2>Purchase orders</h2>
+    <p class="note">Click <b>Receive</b> when the goods arrive: the items go on stock (PO Receipt).</p>
+    <div id="orders"></div>
+    </section>
+
+    <section class="panel" id="tab-apilog" hidden>
+    <h2>API Log</h2>
+    <p class="note">Every integration call into BC, through the gateway: who called (consumer), what, the result and how long it
+      took. The <b>correlation id</b> is stamped by the gateway, so one call can be followed from the EMR's outbox through the
+      gateway to here. Reads from BC's own pages are not logged. Latest 300 calls. Hover a correlation id to see all of it.</p>
+    <div class="options">
+      <label><input type="checkbox" id="logErrors"> Errors only (status 400 or more)</label>
+      <label><input type="checkbox" id="logWrites" checked> Hide reads (GET)</label>
+    </div>
+    <div id="apilog"></div>
     </section>
 
     <section class="panel" id="tab-integration" hidden>
@@ -321,13 +352,99 @@
       sort: { key: 'no', dir: 1 },
       placeholder: 'Filter items…',
       columns: [
-        { key: 'no', label: 'No.', value: (i) => i.no },
+        { key: 'no', label: 'No.', value: (i) => i.no, cls: () => 'nowrap' },
         { key: 'desc', label: 'Description', value: (i) => i.description },
         { key: 'cat', label: 'Category', value: (i) => i.itemCategory },
         { key: 'hcpcs', label: 'HCPCS', value: (i) => i.hcpcs ?? '' },
         { key: 'tracking', label: 'Tracking', value: (i) => i.tracking ?? '' },
         { key: 'price', label: 'Unit price', value: (i) => i.unitPrice, text: (i) => money(i.unitPrice), num: true },
         { key: 'stock', label: 'In stock', value: (i) => i.inventory, num: true, cls: (i) => (i.inventory <= 0 ? 'err' : '') },
+        { key: 'onOrder', label: 'On order', value: (i) => i.onOrder ?? 0, num: true },
+        { key: 'reorder', label: 'Reorder point', value: (i) => i.reorderPoint, num: true },
+        { key: 'reorderQty', label: 'Reorder qty', value: (i) => i.reorderQty, num: true },
+        { key: 'state', label: 'Status', value: (i) => stockState(i), cls: (i) => `nowrap ${stockState(i) === 'OK' ? 'ok' : 'err'}` },
+      ],
+    });
+
+    function stockState(i) {
+      if (i.inventory <= 0) return i.onOrder > 0 ? 'Out, on order' : 'Out of stock';
+      if (i.inventory + (i.onOrder ?? 0) <= i.reorderPoint) return 'Reorder';
+      if (i.inventory <= i.reorderPoint) return 'Low, on order';
+      return 'OK';
+    }
+
+    const poButton = (label, fn) => {
+      const b = el('button', label, 'small');
+      b.onclick = async () => {
+        b.disabled = true;
+        const r = await fn();
+        $('poMsg').className = r.error ? 'err' : 'ok';
+        $('poMsg').textContent = r.error ?? r.message;
+        load();
+      };
+      return b;
+    };
+    const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) }).then((r) => r.json());
+
+    const suggestionsGrid = new Grid({
+      rowKey: (s) => s.itemNo,
+      sort: { key: 'item', dir: 1 },
+      placeholder: 'Filter suggestions…',
+      empty: 'Nothing to order: every item is above its reorder point',
+      columns: [
+        { key: 'item', label: 'Item', value: (s) => s.itemNo },
+        { key: 'desc', label: 'Description', value: (s) => s.description },
+        { key: 'vendor', label: 'Vendor', value: (s) => s.vendor },
+        { key: 'stock', label: 'In stock', value: (s) => s.inventory, num: true, cls: (s) => (s.inventory <= 0 ? 'err' : '') },
+        { key: 'onOrder', label: 'On order', value: (s) => s.onOrder, num: true },
+        { key: 'reorder', label: 'Reorder point', value: (s) => s.reorderPoint, num: true },
+        { key: 'qty', label: 'Suggested qty', value: (s) => s.suggestedQty, num: true },
+        { key: 'amount', label: 'Amount', value: (s) => s.amount, text: (s) => money(s.amount), num: true },
+        { key: 'action', label: '', value: () => '', sortable: false, cell: (s) => poButton('Order', async () => {
+          const r = await post('/purchasing/orders', { itemNo: s.itemNo, quantity: s.suggestedQty, location: s.location });
+          return r.error ? r : { message: `${r.no} created: ${r.quantity} × ${r.itemNo}` };
+        }) },
+      ],
+    });
+
+    const ordersGrid = new Grid({
+      rowKey: (p) => p.no,
+      sort: { key: 'no', dir: -1 },
+      placeholder: 'Filter purchase orders…',
+      empty: 'No purchase orders yet',
+      columns: [
+        { key: 'no', label: 'No.', value: (p) => p.no },
+        { key: 'item', label: 'Item', value: (p) => p.itemNo, text: (p) => `${p.itemNo} · ${p.description}` },
+        { key: 'vendor', label: 'Vendor', value: (p) => p.vendor },
+        { key: 'qty', label: 'Qty', value: (p) => p.quantity, num: true },
+        { key: 'amount', label: 'Amount', value: (p) => p.amount, text: (p) => money(p.amount), num: true },
+        { key: 'source', label: 'From', value: (p) => p.source },
+        { key: 'status', label: 'Status', value: (p) => p.status, cls: (p) => (p.status === 'Open' ? 'Open' : 'Resolved') },
+        { key: 'created', label: 'Created', value: (p) => p.createdAt, text: (p) => time(p.createdAt) },
+        { key: 'received', label: 'Received', value: (p) => p.receivedAt ?? '', text: (p) => time(p.receivedAt) },
+        { key: 'action', label: '', value: () => '', sortable: false, cell: (p) => (p.status !== 'Open' ? el('span') : poButton('Receive', async () => {
+          const r = await post(`/purchasing/orders/${p.no}/receive`);
+          return r.error ? r : { message: `${r.no} received: ${r.quantity} × ${r.itemNo} on stock` };
+        })) },
+      ],
+    });
+
+    const apiLog = new Grid({
+      rowKey: (a) => a.id,
+      sort: { key: 'id', dir: -1 },
+      placeholder: 'Filter: path, status, consumer, correlation id…',
+      empty: 'No integration calls yet',
+      columns: [
+        { key: 'id', label: '#', value: (a) => a.id, num: true },
+        { key: 'at', label: 'Time', value: (a) => a.at, text: (a) => new Date(a.at).toLocaleTimeString(), cls: () => 'nowrap' },
+        { key: 'consumer', label: 'Consumer', value: (a) => a.consumer ?? '–', cls: () => 'nowrap' },
+        { key: 'method', label: 'Method', value: (a) => a.method },
+        { key: 'path', label: 'Path', value: (a) => a.path, cls: () => 'mono' },
+        { key: 'status', label: 'Status', value: (a) => a.status, num: true, cls: (a) => (a.status >= 400 ? 'err' : 'ok') },
+        { key: 'ms', label: 'ms', value: (a) => a.durationMs, num: true },
+        { key: 'corr', label: 'Correlation id', value: (a) => a.correlationId ?? '',
+          cell: (a) => Object.assign(el('span', (a.correlationId ?? '').slice(0, 8)), { title: a.correlationId ?? '' }), cls: () => 'mono nowrap' },
+        { key: 'error', label: 'Error', value: (a) => a.error ?? '', cls: () => 'err' },
       ],
     });
 
@@ -371,9 +488,25 @@
 
     $('jobs').append(jobs.el); $('customers').append(customers.el); $('items').append(items.el);
     $('exceptions').append(exceptions.el); $('mapping').append(mapping.el);
+    $('suggestions').append(suggestionsGrid.el); $('orders').append(ordersGrid.el); $('apilog').append(apiLog.el);
 
-    // ---- Tabs: one per BC page. The URL hash (#jobs, #customers, #items, #integration) picks the tab. ----
-    const TABS = ['jobs', 'customers', 'items', 'integration'];
+    // API Log options: errors only, and hide reads (the EMRs fetch the item list every few minutes).
+    let lastLog = [];
+    function showLog() {
+      apiLog.setRows(lastLog.filter((a) => (!$('logErrors').checked || a.status >= 400) && (!$('logWrites').checked || a.method !== 'GET')));
+    }
+    $('logErrors').onchange = showLog;
+    $('logWrites').onchange = showLog;
+
+    $('orderAll').onclick = async () => {
+      const r = await post('/purchasing/suggestions/order');
+      $('poMsg').className = r.error ? 'err' : 'ok';
+      $('poMsg').textContent = r.error ?? (r.length ? `${r.length} purchase order(s) created: ${r.map((p) => p.no).join(', ')}` : 'Nothing to order');
+      load();
+    };
+
+    // ---- Tabs: one per BC page. The URL hash picks the tab. ----
+    const TABS = ['jobs', 'customers', 'items', 'purchasing', 'integration', 'apilog'];
     function showTab() {
       const tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'jobs';
       for (const t of TABS) $(`tab-${t}`).hidden = t !== tab;
@@ -396,10 +529,19 @@
     }
 
     async function load() {
-      const [j, c, i, ex, map] = await Promise.all([
+      const [j, c, i, ex, map, sug, pos, log] = await Promise.all([
         getJson('/job/jobs'), getJson('/cliniccommercial/customers'), getJson('/cliniccommercial/items'),
         getJson('/setup/integrationExceptions'), getJson('/setup/mappingSetup'),
+        getJson('/purchasing/suggestions'), getJson('/purchasing/orders'), getJson('/admin/apiLog?limit=300'),
       ]);
+      suggestionsGrid.setRows(sug);
+      ordersGrid.setRows(pos);
+      lastLog = log;
+      showLog();
+      const openPos = pos.filter((p) => p.status === 'Open').length;
+      setCount('count-purchasing', sug.length ? `${sug.length} to order` : openPos ? `${openPos} open PO` : '0', sug.length > 0);
+      const recentErrors = log.filter((a) => a.status >= 400 && Date.now() - Date.parse(a.at) < 15 * 60 * 1000).length;
+      setCount('count-apilog', recentErrors ? `${recentErrors} errors (15 min)` : String(log.length), recentErrors > 0);
       allJobs = j;
       customersByNo = new Map(c.map((x) => [x.no, x]));
       jobs.setRows(j); jobs.refreshOpen();

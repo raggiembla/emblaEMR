@@ -94,6 +94,19 @@ export function openDb() {
       resolved_at TEXT, PRIMARY KEY (source_type, kind, external_value)
     );
   `);
+  // Replenishment (added 12.11.2026): reorder point and reorder quantity per item, like the Planning fields on
+  // a BC item card, and purchase orders that are received into stock (PO Receipt).
+  const itemCols = db.prepare('PRAGMA table_info(items)').all().map((c) => c.name);
+  if (!itemCols.includes('reorder_point')) db.exec('ALTER TABLE items ADD COLUMN reorder_point INTEGER');
+  if (!itemCols.includes('reorder_qty')) db.exec('ALTER TABLE items ADD COLUMN reorder_qty INTEGER');
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS purchase_orders (
+      no TEXT PRIMARY KEY, item_no TEXT NOT NULL REFERENCES items(no), location TEXT NOT NULL, qty INTEGER NOT NULL,
+      vendor TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('Open', 'Received')), source TEXT NOT NULL,
+      created_at TEXT NOT NULL, received_at TEXT
+    );
+  `);
+
   if (!db.prepare('SELECT COUNT(*) AS n FROM mapping_setup').get().n) {
     const m = db.prepare('INSERT INTO mapping_setup VALUES (?, ?, ?, ?, ?)');
     for (const row of MAPPING) m.run(...row, new Date().toISOString());
@@ -107,6 +120,12 @@ export function openDb() {
       stock.run(no, qty);
     }
     db.prepare("INSERT INTO ws_integration_setup VALUES ('job_template', 'OP-CLINIC')").run();
+  }
+  // Planning defaults from the starting stock: reorder at a quarter of it, order it back up to the starting level.
+  const start = new Map(ITEMS.map((i) => [i[0], i[7]]));
+  for (const { no } of db.prepare('SELECT no FROM items WHERE reorder_point IS NULL').all()) {
+    const qty = start.get(no) ?? 10;
+    db.prepare('UPDATE items SET reorder_point = ?, reorder_qty = ? WHERE no = ?').run(Math.max(1, Math.ceil(qty / 4)), qty, no);
   }
   return db;
 }

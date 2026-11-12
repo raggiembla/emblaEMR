@@ -206,7 +206,7 @@ The real ClinicBuddy is not available, so it is simulated too. Its interface is 
 |---|---|
 | **ClinicBuddy (simulated)** · http://localhost:4500 | Six synthetic patients (fake personnummer with a `T` suffix, so they never match a real person) and three clinics (Stockholm, Göteborg, Oslo). Its own article, payer and clinic codes, with clinical free text on cases. Buttons simulate whole visits: open case, deliveries, payer share, patient fee, close. One button adds an **unmapped article** (`CB-KOM-20`). Integration endpoints need `x-api-key: cb-dev-key` |
 | **Translator** · http://localhost:4600 | An operator view only: counts, parked messages (waiting for a mapping in BC), dead letters (retry), reconciliation, recent messages (payloads hidden) and the BC → ClinicBuddy master data sync. **No mapping and no business rules.** It calls BC through the gateway with its own key (`cb-adapter-dev-key`) |
-| **BC pages** · http://localhost:4100 | Stand in for BC's own pages, where Finance works, one tab each (`#jobs`, `#customers`, `#items`, `#integration`). **Jobs** and **Customers** open their details right below the clicked row; a job's customer links to the Customers tab. **Items** shows price and stock. **Integration** holds **Integration exceptions** (codes BC could not resolve) and **Mapping Setup** (Source Type + External Value → Local Value); BC refuses a mapping to an item or location that does not exist. Tab badges count jobs, customers, items out of stock and open exceptions. Every table can be filtered and sorted |
+| **BC pages** · http://localhost:4100 | Stand in for BC's own pages, where Finance works, one tab each (`#jobs`, `#customers`, `#items`, `#purchasing`, `#integration`, `#apilog`). **Jobs** and **Customers** open their details right below the clicked row; a job's customer links to the Customers tab. **Items** shows price, stock, what is on order, the reorder point and a stock status. **Purchasing** lists purchase suggestions for items at or below their reorder point (like BC's Requisition Worksheet), turns them into purchase orders (one by one or all at once), and **Receive** puts an order on stock (PO Receipt); vendors are placeholders. **API Log** shows every integration call with consumer, status, duration, correlation id and error, with "Errors only" and "Hide reads" switches. **Integration** holds **Integration exceptions** (codes BC could not resolve) and **Mapping Setup** (Source Type + External Value → Local Value); BC refuses a mapping to an item or location that does not exist. Tab badges count jobs, customers, items out of stock and open exceptions. Every table can be filtered and sorted |
 
 **What it shows:**
 - **Data minimisation (ADR-0003).**
@@ -233,4 +233,7 @@ The real ClinicBuddy is not available, so it is simulated too. Its interface is 
 
 Simulation helpers:
 - `npm run dev:clinicbuddy` starts only these two services, next to a running stack.
-- `POST http://localhost:4100/admin/stock {"itemNo":"PRO-1103","quantity":10}` restocks BC.
+- `POST http://localhost:4100/admin/stock {"itemNo":"PRO-1103","quantity":10}` restocks BC. Easier: the **Purchasing** tab (order, then Receive).
+- Purchasing API (BC page, not through the gateway, never hit by injected failures): `GET /purchasing/suggestions`,
+  `POST /purchasing/suggestions/order`, `GET|POST /purchasing/orders`, `POST /purchasing/orders/:no/receive`,
+  `PUT /purchasing/items/:no/planning {reorderPoint, reorderQty}`.

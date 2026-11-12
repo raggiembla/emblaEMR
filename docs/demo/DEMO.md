@@ -20,8 +20,7 @@ Everything is synthetic: Synthea patients, fake personnummer, simulated ClinicBu
 1. Start everything fresh. In Git Bash: `cd ~/dev/emblaEMR && npm run dev`. Wait for `VITE ... ready` (about 30 s).
 2. Check that all nine are up: http://localhost:5174, :4100, :4500, :4600 open in the browser.
 3. **Injected failures must be 0%.** A BC restart sets it back to 0, but check the Integration page anyway.
-4. Make sure a serial-tracked item has stock. If unsure:
-   `curl -s -X POST localhost:4100/admin/stock -H "Content-Type: application/json" -d '{"itemNo":"PRO-1001","quantity":10}'`
+4. Make sure items have stock: in BC (http://localhost:4100/#purchasing) click **Create purchase orders for all suggestions**, then **Receive** on each order. The Items tab badge must not say "out of stock".
 5. Open these tabs, in this order, and zoom the browser to 125% so the room can read it:
    1. emblaEMR, signed in as `frontdesk@boston.example` (password `embla`); you switch to `cpo@boston.example` after registering
    2. emblaEMR in a **second window** (sign-in is per tab), signed in as `billing@boston.example`
@@ -70,9 +69,10 @@ Everything is synthetic: Synthea patients, fake personnummer, simulated ClinicBu
 1. **Integration** → set **Injected failures** to **50%**.
    *Say:* "Now half of every call to BC fails, as on a bad day in the cloud."
 2. **Tab 1, CPO:** create an order for another patient and take it all the way to **delivered**. The clinic is not blocked.
-3. **Tab 2:** watch the **Outbox**: messages wait, attempts climb (2, 4, 8 s…). The **API Log** shows each call with its trace id.
-4. Set Injected failures back to **0%**. Everything turns **Sent**.
-5. **BC** → the job: exactly one of everything.
+3. **Tab 3, BC** → **API Log** tab: the failed calls (503) in red, and the slow answers BC committed but the gateway cut off ("Injected slow response after commit"), each with its correlation id. **Errors only** shows just the 503s. *Say:* "Every call is traced, end to end."
+4. **Tab 2:** watch the **Outbox**: messages wait, attempts climb (2, 4, 8 s…). The **API Log** shows each call with its trace id.
+5. Set Injected failures back to **0%**. Everything turns **Sent**.
+6. **BC** → the job: exactly one of everything.
    *Say:* "Nothing lost, nothing booked twice. That is what makes Finance trust an integration."
 
 ## Behind the scenes (1 min, optional)
