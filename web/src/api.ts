@@ -22,9 +22,16 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (!res.ok) {
     const body = await res.json().catch(() => null);
-    throw new Error(body?.error ?? `${res.status} ${res.statusText}`);
+    throw new ApiError(body?.error ?? `${res.status} ${res.statusText}`, res.status, body);
   }
   return res.json() as Promise<T>;
+}
+
+/** An error response from the API. `body` holds the full JSON, e.g. the duplicates on a 409. */
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number, readonly body: unknown) {
+    super(message);
+  }
 }
 
 export const getJson = <T>(path: string) => request<T>(path);

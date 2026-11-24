@@ -35,11 +35,21 @@ export default function PatientChart() {
             {p.deathDate && <span className="tag tag-deceased">Deceased {date(p.deathDate)}</span>}
           </h1>
           <div className="facts">
+            {p.patientNo && <span><b>Patient #</b> {p.patientNo}</span>}
             <span><b>MRN</b> {p.mrn}</span>
+            {p.preferredName && <span><b>Preferred</b> {p.preferredName}</span>}
             <span><b>DOB</b> {p.birthDate} ({p.age} y)</span>
             <span><b>Sex</b> {p.gender}</span>
+            <span><b>Branch</b> {p.primaryBranch}</span>
+            {p.primaryPractitioner && <span><b>Practitioner</b> {p.primaryPractitioner}</span>}
+            <span><b>Status</b> {p.status === 'active' ? 'Active' : 'Inactive'}</span>
             <span><b>Insurance</b> {p.insurance}</span>
             <span><b>Address</b> {p.address}</span>
+            {p.phones.cell && <span><b>Cell</b> {p.phones.cell}</span>}
+            {p.phones.home && <span><b>Home</b> {p.phones.home}</span>}
+            {p.email && <span><b>Email</b> {p.email}</span>}
+            {p.ssn && <span><b>ID</b> {p.ssn}</span>}
+            {p.hospitalId && <span><b>Hospital ID</b> {p.hospitalId}</span>}
           </div>
         </div>
         <div><Tags tags={p.tags} /></div>

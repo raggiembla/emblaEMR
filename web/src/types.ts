@@ -2,23 +2,35 @@ export type Tag = 'amputation' | 'scoliosis' | 'brace_referral';
 
 export interface PatientSummary {
   id: string;
+  patientNo: number | null;
   mrn: string;
   firstName: string;
   lastName: string;
+  preferredName: string | null;
   birthDate: string;
   deathDate: string | null;
   age: number;
   gender: 'M' | 'F';
   city: string;
   state: string;
+  phone: string | null;
+  primaryBranch: string;
+  primaryPractitioner: string | null;
+  status: 'active' | 'inactive';
   tags: Tag[];
   encounterCount: number;
   lastVisit: string | null;
 }
 
 export interface Patient extends PatientSummary {
+  middleName: string | null;
   address: string;
   maritalStatus: string | null;
+  ssn: string | null;
+  employment: string | null;
+  phones: { cell: string | null; home: string | null; work: string | null };
+  email: string | null;
+  hospitalId: string | null;
   race: string;
   ethnicity: string;
   insurance: string;

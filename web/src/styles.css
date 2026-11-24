@@ -86,6 +86,18 @@ input, select { font: inherit; padding: 0.45rem 0.65rem; border: 1px solid var(-
 .order-form label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.85rem; color: var(--muted); font-weight: 600; }
 .order-form label.wide { grid-column: span 2; }
 .order-form .actions { margin-bottom: 0; }
+/* UC-01 intake form: four columns like Nymbl's New Patient Intake, fewer on narrow screens. */
+.intake .card h2 { font-size: 1.1rem; margin: 0 0 0.75rem; }
+.intake .fields { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 900px) { .intake .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .intake .fields { grid-template-columns: 1fr; } .intake label.wide { grid-column: auto; } }
+.intake .actions { margin: 1rem 0; }
+/* UC-02 patient list */
+.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.75rem 1rem; }
+.filters label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.85rem; color: var(--muted); font-weight: 600; }
+.filters input, .filters select { padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+.grid th.sortable { cursor: pointer; user-select: none; }
+.pager { display: flex; gap: 0.5rem; align-items: center; justify-content: center; margin: 0.75rem 0; }
 .qty { width: 4.5rem; text-align: right; }
 .grid tr.selected td { background: #f0f6fd; }
 .grid.compact td, .grid.compact th { padding: 0.4rem 0.6rem; }

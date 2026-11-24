@@ -115,4 +115,62 @@ export function migrate(db) {
   const columns = db.prepare('PRAGMA table_info(catalog_items)').all().map((c) => c.name);
   if (!columns.includes('inventory')) db.exec('ALTER TABLE catalog_items ADD COLUMN inventory INTEGER');
   if (!columns.includes('tracking')) db.exec('ALTER TABLE catalog_items ADD COLUMN tracking TEXT');
+
+  migratePatientDetails(db);
+}
+
+// UC-01/UC-02: what the New Patient Intake form and the patient list need beyond the Synthea `patients` table
+// (which already has MIDDLE, SSN and MARITAL). One row per patient. Never sent to Business Central (ADR-0003).
+export const PATIENT_STATUSES = ['active', 'inactive'];
+
+function migratePatientDetails(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS patient_details (
+      patient_id           TEXT PRIMARY KEY,
+      patient_no           INTEGER NOT NULL UNIQUE,
+      preferred_name       TEXT,
+      primary_branch       TEXT NOT NULL,
+      primary_practitioner TEXT,
+      status               TEXT NOT NULL CHECK (status IN ('active', 'inactive')),
+      employment           TEXT,
+      address2             TEXT,
+      country              TEXT,
+      phone_cell           TEXT,
+      phone_home           TEXT,
+      phone_work           TEXT,
+      email                TEXT,
+      hospital_id          TEXT,
+      created_at           TEXT NOT NULL,
+      created_by           TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_patient_details_branch ON patient_details(primary_branch, status);
+  `);
+  // Patients from Synthea (or registered before UC-01) get a details row: a patient number, their clinic as primary
+  // branch, and status inactive if deceased. Numbering continues from the highest number in this region's database.
+  const hasPatients = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'patients'").get();
+  if (!hasPatients) return;
+  const missing = db.prepare(
+    `SELECT p.Id, p.TENANT, p.DEATHDATE FROM patients p
+     LEFT JOIN patient_details d ON d.patient_id = p.Id WHERE d.patient_id IS NULL ORDER BY p.rowid`,
+  ).all();
+  if (!missing.length) return;
+  let next = nextPatientNo(db);
+  const add = db.prepare(
+    `INSERT INTO patient_details (patient_id, patient_no, primary_branch, status, created_at, created_by)
+     VALUES (?, ?, ?, ?, ?, 'migration')`,
+  );
+  const now = new Date().toISOString();
+  db.exec('BEGIN');
+  try {
+    for (const p of missing) add.run(p.Id, next++, p.TENANT || '', p.DEATHDATE ? 'inactive' : 'active', now);
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+}
+
+/** Next patient number in this region's database. Numbers start at 100, like a clinic's patient register. */
+export function nextPatientNo(db) {
+  return (db.prepare('SELECT MAX(patient_no) AS n FROM patient_details').get().n ?? 99) + 1;
 }

@@ -9,7 +9,8 @@ import { CLOSED_STATUSES, migrate } from './schema.js';
 import { registerOrderRoutes } from './orders.js';
 import { createIntegration } from './integration.js';
 import { registerFhirRoutes } from './fhir.js';
-import { registerPatientRoutes } from './patients.js';
+import { MARITAL, maskId, registerPatientRoutes } from './patients.js';
+import { TENANTS } from '../../shared/config.js';
 import { audit, auditMiddleware } from './audit.js';
 import { authenticate, requirePermission, startJwks } from './auth.js';
 import { OP_CODES, cleanName, tagFor } from './op.js';
@@ -39,23 +40,37 @@ function tagsByPatient(ids) {
   return map;
 }
 
+const tenantName = (id) => TENANTS.find((t) => t.id === id)?.name ?? id;
+
+// `p` is a patients row joined with its patient_details row (see PATIENT_SELECT).
 function patientSummary(p, tags) {
   return {
     id: p.Id,
+    patientNo: p.patient_no ?? null,
     mrn: p.Id.slice(0, 8).toUpperCase(),
     firstName: cleanName(p.FIRST),
     lastName: cleanName(p.LAST),
+    preferredName: p.preferred_name || null,
     birthDate: p.BIRTHDATE,
     deathDate: p.DEATHDATE || null,
     age: age(p.BIRTHDATE, p.DEATHDATE || null),
     gender: p.GENDER,
     city: p.CITY,
     state: p.STATE,
+    phone: p.phone_cell || p.phone_home || p.phone_work || null,
+    primaryBranch: tenantName(p.primary_branch || p.TENANT),
+    primaryPractitioner: p.primary_practitioner || null,
+    status: p.status ?? (p.DEATHDATE ? 'inactive' : 'active'),
     tags: [...(tags ?? [])],
     encounterCount: p.encounterCount,
     lastVisit: p.lastVisit,
   };
 }
+
+const PATIENT_SELECT = `SELECT p.*, d.*, COUNT(e.Id) AS encounterCount, MAX(e.START) AS lastVisit
+  FROM patients p
+  LEFT JOIN patient_details d ON d.patient_id = p.Id
+  LEFT JOIN encounters e ON e.PATIENT = p.Id`;
 
 const app = express();
 app.use(cors());
@@ -91,16 +106,29 @@ app.get('/api/stats', (req, res) => {
   });
 });
 
+// UC-02 Find patient: the patient list (Nymbl's "All Patients"). Search by name, patient no., MRN or phone;
+// filter by status and primary practitioner. Only the user's clinic.
 app.get('/api/patients', requirePermission('patients.read'), (req, res) => {
   const q = (req.query.q ?? '').toString().trim();
+  const status = (req.query.status ?? 'active').toString();
+  const practitioner = (req.query.practitioner ?? '').toString();
   audit(res, { resourceType: 'Patient', action: 'search', resourceId: q ? `q=${q}` : null });
   const search = `%${q}%`;
-  const rows = db.prepare(
-    `SELECT p.*, COUNT(e.Id) AS encounterCount, MAX(e.START) AS lastVisit
-     FROM patients p LEFT JOIN encounters e ON e.PATIENT = p.Id
-     WHERE p.TENANT = ? AND (p.FIRST LIKE ? OR p.LAST LIKE ? OR p.Id LIKE ?)
-     GROUP BY p.Id ORDER BY p.LAST, p.FIRST`,
-  ).all(req.user.tenantId, search, search, search);
+  const digits = q.replace(/\D/g, '');
+  const where = ['p.TENANT = ?', `(p.FIRST LIKE ? OR p.LAST LIKE ? OR (p.FIRST || ' ' || p.LAST) LIKE ? OR (p.LAST || ', ' || p.FIRST) LIKE ?
+    OR p.Id LIKE ? OR CAST(d.patient_no AS TEXT) = ? OR d.preferred_name LIKE ?
+    OR (? <> '' AND (replace(replace(replace(replace(d.phone_cell, '-', ''), ' ', ''), '(', ''), ')', '') LIKE ?
+                  OR replace(replace(replace(replace(d.phone_home, '-', ''), ' ', ''), '(', ''), ')', '') LIKE ?)))`];
+  const args = [req.user.tenantId, search, search, search, search, search, q, search, digits, `%${digits}%`, `%${digits}%`];
+  if (status !== 'all') {
+    where.push("COALESCE(d.status, CASE WHEN p.DEATHDATE <> '' THEN 'inactive' ELSE 'active' END) = ?");
+    args.push(status);
+  }
+  if (practitioner) {
+    where.push(practitioner === 'none' ? 'd.primary_practitioner IS NULL' : 'd.primary_practitioner = ?');
+    if (practitioner !== 'none') args.push(practitioner);
+  }
+  const rows = db.prepare(`${PATIENT_SELECT} WHERE ${where.join(' AND ')} GROUP BY p.Id ORDER BY d.patient_no DESC`).all(...args);
   const tags = tagsByPatient(rows.map((r) => r.Id));
   let list = rows.map((p) => patientSummary(p, tags.get(p.Id)));
   if (req.query.op === 'true') list = list.filter((p) => p.tags.length);
@@ -122,18 +150,22 @@ app.use('/api/patients/:id', (req, res, next) => {
 });
 
 app.get('/api/patients/:id', requirePermission('patients.read'), (req, res) => {
-  const p = db.prepare(
-    `SELECT p.*, COUNT(e.Id) AS encounterCount, MAX(e.START) AS lastVisit
-     FROM patients p LEFT JOIN encounters e ON e.PATIENT = p.Id WHERE p.Id = ? GROUP BY p.Id`,
-  ).get(req.params.id);
+  const p = db.prepare(`${PATIENT_SELECT} WHERE p.Id = ? GROUP BY p.Id`).get(req.params.id);
   const insurance = db.prepare(
     `SELECT pay.NAME AS name FROM encounters e JOIN payers pay ON pay.Id = e.PAYER
      WHERE e.PATIENT = ? ORDER BY e.START DESC LIMIT 1`,
   ).get(p.Id);
+  const street = [p.ADDRESS, p.address2].filter(Boolean).join(', ');
   res.json({
     ...patientSummary(p, tagsByPatient([p.Id]).get(p.Id)),
-    address: `${p.ADDRESS}, ${p.CITY}, ${p.STATE} ${p.ZIP}`.trim(),
-    maritalStatus: p.MARITAL || null,
+    middleName: cleanName(p.MIDDLE) || null,
+    address: [street, p.CITY, `${p.STATE} ${p.ZIP}`.trim(), p.country].filter(Boolean).join(', '),
+    maritalStatus: MARITAL[p.MARITAL] ?? (p.MARITAL || null),
+    ssn: maskId(p.SSN),
+    employment: p.employment || null,
+    phones: { cell: p.phone_cell || null, home: p.phone_home || null, work: p.phone_work || null },
+    email: p.email || null,
+    hospitalId: p.hospital_id || null,
     race: p.RACE,
     ethnicity: p.ETHNICITY,
     insurance: insurance?.name ?? 'Self-pay',
