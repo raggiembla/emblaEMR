@@ -153,6 +153,37 @@ button.link { border: 0; padding: 0; background: none; color: var(--accent); fon
 .login-card { width: 340px; display: flex; flex-direction: column; gap: 0.9rem; }
 .login-card label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.85rem; color: var(--muted); font-weight: 600; }
 .login-demo { width: 560px; max-width: 100%; }
+
+/* Show-off: the demo user we usually pick pulses, glows and shimmers until it is clicked. */
+@keyframes demo-pulse {
+  0%, 100% { background: #fff8e1; box-shadow: inset 4px 0 0 #f5a623, 0 0 0 0 rgba(245, 166, 35, 0.55); }
+  50% { background: #ffe9a8; box-shadow: inset 4px 0 0 #f5a623, 0 0 18px 4px rgba(245, 166, 35, 0.55); }
+}
+@keyframes demo-shimmer { to { background-position: -200% center; } }
+@keyframes demo-badge-bounce { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-3px) rotate(3deg); } }
+.grid.clickable tbody tr.demo-pick { animation: demo-pulse 1.4s ease-in-out infinite; position: relative; }
+.grid.clickable tbody tr.demo-pick:hover { animation-duration: 0.6s; }
+.grid tbody tr.demo-pick.picked { animation: none; background: #e7f6ec; box-shadow: inset 4px 0 0 #2e7d32; }
+.shimmer {
+  font-weight: 700;
+  background: linear-gradient(90deg, var(--brand) 0%, var(--brand) 40%, #f5a623 50%, var(--brand) 60%, var(--brand) 100%);
+  background-size: 200% auto;
+  color: transparent;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: demo-shimmer 2.2s linear infinite;
+}
+.demo-badge {
+  display: inline-block; margin-left: 0.5rem; padding: 0.05rem 0.5rem; border-radius: 999px;
+  background: #f5a623; color: #3d2600; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.02em;
+  animation: demo-badge-bounce 1s ease-in-out infinite;
+}
+.picked .demo-badge { animation: none; background: #2e7d32; color: #fff; }
+@media (prefers-reduced-motion: reduce) {
+  .grid.clickable tbody tr.demo-pick, .shimmer, .demo-badge { animation: none; }
+  .grid.clickable tbody tr.demo-pick { background: #ffe9a8; }
+  .shimmer { color: var(--brand); background: none; }
+}
 .brand.dark { color: var(--brand); font-size: 1.6rem; }
 .user-panel { margin-top: auto; padding-top: 1rem; border-top: 1px solid rgba(255, 255, 255, 0.2); display: flex; flex-direction: column; gap: 0.35rem; }
 .user-panel .user-name { font-weight: 600; }

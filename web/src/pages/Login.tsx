@@ -2,6 +2,9 @@ import { useEffect, useState, type FormEvent } from 'react';
 import type { DemoUser } from '../types';
 import { REGION_LABEL } from '../format';
 
+// Show-off: the demo user we usually pick pulses in the list. Override with ?demo=<email> in the URL.
+const DEMO_PICK = new URLSearchParams(window.location.search).get('demo') ?? 'cpo@boston.example';
+
 export default function Login({ onSignIn }: { onSignIn: (email: string, password: string) => Promise<void> }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -44,8 +47,14 @@ export default function Login({ onSignIn }: { onSignIn: (email: string, password
             <thead><tr><th>User</th><th>Clinic · role</th></tr></thead>
             <tbody>
               {demo.map((u) => (
-                <tr key={u.email} onClick={() => { setEmail(u.email); setPassword('embla'); }}>
-                  <td>{u.name}<div className="muted small">{u.email}</div></td>
+                <tr key={u.email} onClick={() => { setEmail(u.email); setPassword('embla'); }}
+                  className={u.email === DEMO_PICK ? (email === u.email ? 'demo-pick picked' : 'demo-pick') : undefined}
+                  title={u.email === DEMO_PICK ? 'This is the one. Click me!' : undefined}>
+                  <td>
+                    {u.email === DEMO_PICK ? <span className="shimmer">{u.name}</span> : u.name}
+                    {u.email === DEMO_PICK && <span className="demo-badge">★ Demo pick</span>}
+                    <div className="muted small">{u.email}</div>
+                  </td>
                   <td>
                     {u.memberships.map((m) => (
                       <div key={m.tenantId} className="small">
