@@ -2,8 +2,10 @@ import { useEffect, useState, type FormEvent } from 'react';
 import type { DemoUser } from '../types';
 import { REGION_LABEL } from '../format';
 
-// Show-off: the demo user we usually pick pulses in the list. Override with ?demo=<email> in the URL.
-const DEMO_PICK = new URLSearchParams(window.location.search).get('demo') ?? 'cpo@boston.example';
+// Show-off for demos, off by default: ?demo makes the usual demo user (cpo@boston.example) pulse in the list;
+// ?demo=<email> picks another user.
+const DEMO_PARAM = new URLSearchParams(window.location.search).get('demo');
+const DEMO_PICK = DEMO_PARAM === null ? null : DEMO_PARAM || 'cpo@boston.example';
 
 export default function Login({ onSignIn }: { onSignIn: (email: string, password: string) => Promise<void> }) {
   const [email, setEmail] = useState('');
