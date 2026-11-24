@@ -6,14 +6,17 @@ import { REGION_LABEL } from '../format';
 // ?demo=<email> picks another user. The browser remembers it (signing out drops the ?demo from the address)
 // until ?demo=off.
 const DEMO_KEY = 'emblaemr.demoPick';
+const DEMO_PARAM = new URLSearchParams(window.location.search).get('demo');
+// Read when the app loads, on any page: ?demo=off must work while signed in too.
+try {
+  if (DEMO_PARAM === 'off') localStorage.removeItem(DEMO_KEY);
+  else if (DEMO_PARAM !== null) localStorage.setItem(DEMO_KEY, DEMO_PARAM || 'cpo@boston.example');
+} catch { /* storage blocked: the URL alone decides */ }
 function demoPick(): string | null {
-  const param = new URLSearchParams(window.location.search).get('demo');
   try {
-    if (param === 'off') localStorage.removeItem(DEMO_KEY);
-    else if (param !== null) localStorage.setItem(DEMO_KEY, param || 'cpo@boston.example');
     return localStorage.getItem(DEMO_KEY);
   } catch {
-    return param && param !== 'off' ? param : param === '' ? 'cpo@boston.example' : null;
+    return DEMO_PARAM === null || DEMO_PARAM === 'off' ? null : DEMO_PARAM || 'cpo@boston.example';
   }
 }
 
