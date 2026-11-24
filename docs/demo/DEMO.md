@@ -40,8 +40,10 @@ Everything is synthetic: Synthea patients, fake personnummer, simulated ClinicBu
    *Say:* "This is our clinician's view, like Nymbl. The front desk can't see diagnoses; the clinician can."
 3. **Orders** tab → **New order**: a below-knee prosthesis, side, the diagnosis from the referral, items from the catalogue.
    *Say:* "The catalogue and stock come from Business Central. The clinic never logs into BC."
-4. Move the order: evaluation → measurement → fabrication → fitting → **delivered**.
-   *Say:* "BC opens the case the moment we order, and books the items and invoices the moment we deliver."
+4. Move the order: evaluation → measurement → fabrication → fitting → **delivered**. The delivery panel asks for a
+   serial number per serial-tracked device (type e.g. `KN-2026-001`) and lists exactly what goes to BC; **Confirm delivery**.
+   *Say:* "BC opens the case the moment we order, and books the items and invoices the moment we deliver. The serial number
+   the CPO reads off the knee goes with it, so the device is traceable."
    (Create order → customer + empty job in BC. Delivered → item usage, insurer share, patient invoice, job completed. About 15 s later BC's Job Queue invoices it.)
 5. **Scroll to the bottom** of the order page, below *History*, to the card **Business Central · Job J000…**: the messages sent (customer, job, items, reimbursement, co-payment) and the BC job with item usage and invoices.
 6. **Tab 3, BC** → **Jobs** tab → click the new job line; the details open right below it: item usage with serial numbers, the insurer's and patient's share, then the invoices (BC's Job Queue invoices within about 15 s).

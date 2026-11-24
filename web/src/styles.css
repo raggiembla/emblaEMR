@@ -92,6 +92,12 @@ input, select { font: inherit; padding: 0.45rem 0.65rem; border: 1px solid var(-
 @media (max-width: 900px) { .intake .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .intake .fields { grid-template-columns: 1fr; } .intake label.wide { grid-column: auto; } }
 .intake .actions { margin: 1rem 0; }
+/* UC-04 delivery panel */
+.delivery .serial-item { display: flex; flex-wrap: wrap; gap: 0.4rem 0.75rem; align-items: end; margin-bottom: 0.75rem; }
+.delivery .serial-item > b { flex-basis: 100%; }
+.delivery label { display: flex; flex-direction: column; gap: 0.2rem; color: var(--muted); font-weight: 600; }
+.delivery input { padding: 0.4rem 0.6rem; border: 1px solid var(--line); border-radius: 6px; font: inherit; min-width: 180px; }
+.bc-preview { margin: 0; padding-left: 1.2rem; line-height: 1.7; }
 /* UC-02 patient list */
 .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.75rem 1rem; }
 .filters label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.85rem; color: var(--muted); font-weight: 600; }

@@ -136,6 +136,9 @@ export interface OrderItem {
   qty: number;
   unitPrice: number;
   lineTotal: number;
+  /** 'serial': one serial number per unit is recorded at delivery (UC-04). */
+  tracking: string;
+  serials: string[];
 }
 
 export interface OrderEvent {

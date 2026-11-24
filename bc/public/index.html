@@ -112,8 +112,10 @@
 
     <section class="panel" id="tab-integration" hidden>
     <h2>Integration exceptions</h2>
-    <p class="note">Calls that BC rejected because a code from a clinic system has no mapping. Click <b>Map…</b> and add the
-      mapping below: the exception is resolved, and the integration picks the parked messages up again by itself.</p>
+    <p class="note">Calls that BC rejected for a reason someone in BC must fix. <b>Mapping</b> exceptions: a code from a clinic
+      system has no mapping; click <b>Map…</b> and add it below. <b>Stock</b> exceptions: a delivered device is not on stock at
+      the clinic's location; receive it under <b>Purchasing…</b>. Either way the exception is resolved, and the integration picks
+      the parked messages up again by itself.</p>
     <div id="exceptions"></div>
 
     <h2>Mapping Setup</h2>
@@ -463,6 +465,12 @@
         { key: 'last', label: 'Last', value: (x) => x.resolvedAt ?? x.lastSeen, text: (x) => time(x.resolvedAt ?? x.lastSeen) },
         { key: 'action', label: '', value: () => '', sortable: false, cell: (x) => {
           if (x.status !== 'Open') return el('span');
+          // UC-04: missing stock is fixed by receiving goods, not by a mapping.
+          if (x.kind === 'stock') {
+            const s = el('button', 'Purchasing…', 'small');
+            s.onclick = () => { location.hash = 'purchasing'; };
+            return s;
+          }
           const b = el('button', 'Map…', 'small');
           b.onclick = () => {
             const f = $('form');

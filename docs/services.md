@@ -46,7 +46,8 @@ The control plane forwards it to the region in the token. Results are limited to
 | `GET /api/patients/:id/orders` | One patient's orders |
 | `POST /api/patients/:id/orders` | New order: `{ type, side, diagnosisCode, diagnosis, practitioner, notes, items: [{ itemNo, qty }] }` |
 | `GET /api/orders/:id` | One order: items, estimates, measurements, history |
-| `POST /api/orders/:id/status` | `{ status, note }`: only the next step or `cancelled` |
+| `POST /api/orders/:id/status` | `{ status, note }`: only the next step or `cancelled`. To `delivered` also `serials: { <orderItemId>: ["SN…", …] }`, one per unit of each serial-tracked item (UC-04) |
+| `GET /api/integration/bc/jobStatus/:orderId` | The BC job for an order: job no., status, location, totals (UC-03) |
 | `POST /api/orders/:id/measurements` | `{ name, value, unit }` |
 | `GET /api/integration/status` | Gateway, BC, catalogue, outbox counts, webhooks |
 | `GET /api/integration/outbox?status=` | Outbox messages |

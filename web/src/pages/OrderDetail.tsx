@@ -31,6 +31,7 @@ export default function OrderDetail() {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [note, setNote] = useState('');
+  const [delivering, setDelivering] = useState(false);
 
   // Follow the integration while it is still working on this order (messages queued, or invoicing in BC to come).
   const inFlight = !!o && (o.erp.messages.some((m) => m.status === 'pending')
@@ -58,9 +59,17 @@ export default function OrderDetail() {
     }
   }
 
-  const move = async (status: string) => {
+  const move = async (status: string, extra: Record<string, unknown> = {}) => {
     if (status === 'cancelled' && !confirm(`Cancel ${o.orderNo}?`)) return;
-    if (await act('/status', { status, note: note.trim() || undefined })) setNote('');
+    // UC-04: delivery opens a panel for serial numbers and shows what goes to Business Central.
+    if (status === 'delivered' && !extra.serials) {
+      setDelivering(true);
+      return;
+    }
+    if (await act('/status', { status, note: note.trim() || undefined, ...extra })) {
+      setNote('');
+      setDelivering(false);
+    }
   };
 
   return (
@@ -103,6 +112,10 @@ export default function OrderDetail() {
           <button className="danger" disabled={busy} onClick={() => move('cancelled')}>Cancel order</button>
         </div>
       )}
+      {delivering && editable && (
+        <DeliveryPanel order={o} busy={busy} onCancel={() => setDelivering(false)}
+          onDeliver={(serials) => move('delivered', { serials })} />
+      )}
       {actionError && <p className="error">{actionError}</p>}
 
       <div className="columns order-columns">
@@ -112,7 +125,10 @@ export default function OrderDetail() {
             <tbody>
               {o.items.map((i) => (
                 <tr key={i.id}>
-                  <td>{i.name}<div className="muted small">{i.itemNo} · {i.category}</div></td>
+                  <td>
+                    {i.name}<div className="muted small">{i.itemNo} · {i.category}</div>
+                    {i.serials.length > 0 && <div className="small mono">S/N {i.serials.join(', ')}</div>}
+                  </td>
                   <td className="mono">{i.hcpcs}</td>
                   <td className="num">{i.qty}</td>
                   <td className="num">{money(i.unitPrice)}</td>
@@ -168,6 +184,69 @@ export default function OrderDetail() {
         }
       }} />
     </>
+  );
+}
+
+/**
+ * UC-04 Deliver device: the CPO records the serial number of each serial-tracked unit, sees exactly what will be
+ * sent to Business Central, and confirms. Design: dev/embla/design-dsl/usecases/docs/05-uc04-deliver-device.md.
+ */
+function DeliveryPanel({ order, busy, onCancel, onDeliver }: {
+  order: Order; busy: boolean; onCancel: () => void; onDeliver: (serials: Record<number, string[]>) => void;
+}) {
+  const tracked = order.items.filter((i) => i.tracking === 'serial');
+  const [serials, setSerials] = useState<Record<number, string[]>>(
+    Object.fromEntries(tracked.map((i) => [i.id, Array.from({ length: i.qty }, () => '')])),
+  );
+  const setSerial = (itemId: number, unit: number, value: string) =>
+    setSerials({ ...serials, [itemId]: serials[itemId].map((s, u) => (u === unit ? value : s)) });
+  const complete = tracked.every((i) => serials[i.id].every((s) => s.trim()));
+  const { insuranceEstimate, patientEstimate } = order.financials;
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    onDeliver(serials);
+  }
+
+  return (
+    <Card title={`Deliver ${order.orderNo}`}>
+      <form onSubmit={submit} className="delivery">
+        <div className="columns">
+          <div>
+            <h4>Serial numbers</h4>
+            {!tracked.length && <p className="muted">No serial-tracked devices in this order.</p>}
+            {tracked.map((i) => (
+              <div key={i.id} className="serial-item">
+                <b>{i.name}</b> <span className="muted small">{i.itemNo}</span>
+                {serials[i.id].map((s, u) => (
+                  <label key={u} className="small">Unit {u + 1}
+                    <input className="mono" value={s} maxLength={40} required placeholder="Read it off the device"
+                      onChange={(e) => setSerial(i.id, u, e.target.value)} autoFocus={u === 0 && i === tracked[0]} />
+                  </label>
+                ))}
+              </div>
+            ))}
+          </div>
+          <div>
+            <h4>Goes to Business Central</h4>
+            <ol className="bc-preview small">
+              {order.items.flatMap((i) => (i.tracking === 'serial'
+                ? serials[i.id].map((s, u) => (
+                  <li key={`${i.id}-${u}`}>Post Item To Job · {i.itemNo} × 1 · S/N <span className="mono">{s.trim() || '…'}</span></li>))
+                : [<li key={i.id}>Post Item To Job · {i.itemNo} × {i.qty}</li>]))}
+              {insuranceEstimate > 0 && <li>Job Reimbursement · {order.payer} · {money(insuranceEstimate)}</li>}
+              {patientEstimate > 0 && <li>Co-Payment Invoice · patient · {money(patientEstimate)}</li>}
+              <li>Complete Job · then BC's Job Queue invoices it</li>
+            </ol>
+            <p className="muted small">Devices come off stock at the clinic's location in BC. No diagnosis or measurements are sent.</p>
+          </div>
+        </div>
+        <div className="actions">
+          <button type="button" onClick={onCancel} disabled={busy}>Back</button>
+          <button className="primary" disabled={busy || !complete}>Confirm delivery</button>
+        </div>
+      </form>
+    </Card>
   );
 }
 

@@ -44,6 +44,15 @@ export function migrate(db) {
       qty        INTEGER NOT NULL CHECK (qty > 0),
       unit_price REAL NOT NULL
     );
+    -- UC-04 Deliver device: the serial number of each delivered unit of a serial-tracked item, recorded by the CPO.
+    CREATE TABLE IF NOT EXISTS order_item_serials (
+      order_item_id INTEGER NOT NULL REFERENCES order_items(id),
+      unit          INTEGER NOT NULL,
+      serial_no     TEXT NOT NULL,
+      recorded_at   TEXT NOT NULL,
+      recorded_by   TEXT,
+      PRIMARY KEY (order_item_id, unit)
+    );
     CREATE TABLE IF NOT EXISTS order_measurements (
       id          INTEGER PRIMARY KEY AUTOINCREMENT,
       order_id    TEXT NOT NULL REFERENCES orders(id),

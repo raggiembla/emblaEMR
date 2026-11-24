@@ -49,6 +49,12 @@ function resolve(sourceType, kind, external, path) {
   const row = db.prepare('SELECT local_value FROM mapping_setup WHERE source_type = ? AND kind = ? AND external_value = ?')
     .get(sourceType, kind, external);
   if (row) return row.local_value;
+  raiseException(sourceType, kind, external, path);
+  throw new HttpError(422, `No Mapping Setup for ${sourceType} ${kind} "${external}"`, 'MAPPING_MISSING');
+}
+
+/** Lists (or counts again) an integration exception for a person in BC to fix: a missing mapping or missing stock. */
+function raiseException(sourceType, kind, external, path) {
   const ts = now();
   db.prepare(
     `INSERT INTO integration_exceptions (source_type, kind, external_value, status, occurrences, first_seen, last_seen, last_path)
@@ -56,7 +62,13 @@ function resolve(sourceType, kind, external, path) {
      ON CONFLICT (source_type, kind, external_value) DO UPDATE SET
        status = 'Open', occurrences = occurrences + 1, last_seen = excluded.last_seen, last_path = excluded.last_path, resolved_at = NULL`,
   ).run(sourceType, kind, external, ts, ts, path);
-  throw new HttpError(422, `No Mapping Setup for ${sourceType} ${kind} "${external}"`, 'MAPPING_MISSING');
+}
+
+/** Stock arrived for an item at a location: its open stock exceptions are resolved (UC-04). */
+function resolveStockExceptions(itemNo, location) {
+  db.prepare(
+    "UPDATE integration_exceptions SET status = 'Resolved', resolved_at = ? WHERE kind = 'stock' AND external_value = ? AND status = 'Open'",
+  ).run(now(), `${itemNo}@${location}`);
 }
 
 /** Next number in a series, e.g. C00001, J00001, SI-00001 (BC "No. Series"). */
@@ -258,6 +270,9 @@ app.post('/job/jobs', route((req, res) => {
 
 // Post Item To Job: a job journal line with serial tracking, which takes the item out of stock.
 // Either BC values (itemNo, location) or, with a sourceType, the EMR's codes (externalItemCode, externalLocationCode).
+// UC-04: without a location, the job's own location (set by Create Job from the clinic) is used. A serial number is
+// used once per item. Missing stock is an integration exception for Procurement (409 INSUFFICIENT_STOCK), resolved
+// when stock is received, so the EMR can wait and try again.
 app.post('/job/jobs/:no/itemUsage', route((req, res) => {
   const { externalId, quantity = 1, serialNo, sourceType } = req.body ?? {};
   const found = existing('job_ledger_entries', externalId, res);
@@ -266,15 +281,20 @@ app.post('/job/jobs/:no/itemUsage', route((req, res) => {
   const itemNo = sourceType ? resolve(sourceType, 'article', req.body.externalItemCode, req.path) : req.body.itemNo;
   const location = sourceType && req.body.externalLocationCode
     ? resolve(sourceType, 'clinic', req.body.externalLocationCode, req.path)
-    : req.body.location ?? 'MAIN';
+    : req.body.location ?? job.clinic_code ?? 'MAIN';
   const item = db.prepare('SELECT * FROM items WHERE no = ?').get(itemNo ?? '');
   if (!item) throw new HttpError(400, `Item ${itemNo} does not exist`);
   if (!Number.isInteger(quantity) || quantity < 1) throw new HttpError(400, 'quantity must be a positive integer');
   if (item.tracking === 'serial' && !serialNo) throw new HttpError(400, `Serial No. is required for item ${itemNo}`);
   if (item.tracking === 'serial' && quantity !== 1) throw new HttpError(400, `Serial-tracked item ${itemNo} must be posted one unit per line`);
+  if (item.tracking === 'serial') {
+    const used = db.prepare('SELECT job_no FROM job_ledger_entries WHERE item_no = ? AND serial_no = ?').get(itemNo, serialNo);
+    if (used) throw new HttpError(409, `Serial No. ${serialNo} of ${itemNo} is already posted to job ${used.job_no}`, 'SERIAL_IN_USE');
+  }
   const stock = db.prepare('SELECT qty FROM item_stock WHERE item_no = ? AND location = ?').get(itemNo, location)?.qty ?? 0;
   if (stock < quantity) {
-    throw new HttpError(409, `Insufficient inventory: ${itemNo} has ${stock} at ${location}, ${quantity} needed`);
+    raiseException(job.source_type ?? sourceType ?? 'EMR', 'stock', `${itemNo}@${location}`, req.path);
+    throw new HttpError(409, `Insufficient inventory: ${itemNo} has ${stock} at ${location}, ${quantity} needed`, 'INSUFFICIENT_STOCK');
   }
   return transaction(() => {
     const r = db.prepare(
@@ -468,6 +488,7 @@ app.post('/purchasing/orders/:no/receive', route((req) => {
       'INSERT INTO item_stock (item_no, location, qty) VALUES (?, ?, ?) ON CONFLICT (item_no, location) DO UPDATE SET qty = qty + excluded.qty',
     ).run(po.item_no, po.location, po.qty);
     db.prepare("UPDATE purchase_orders SET status = 'Received', received_at = ? WHERE no = ?").run(now(), po.no);
+    resolveStockExceptions(po.item_no, po.location);
     return poJson(getPo(po.no));
   });
 }));
@@ -499,6 +520,7 @@ app.post('/admin/stock', route((req) => {
   db.prepare(
     'INSERT INTO item_stock (item_no, location, qty) VALUES (?, ?, ?) ON CONFLICT (item_no, location) DO UPDATE SET qty = qty + excluded.qty',
   ).run(itemNo, location, quantity);
+  resolveStockExceptions(itemNo, location);
   return db.prepare('SELECT item_no AS itemNo, location, qty AS quantity FROM item_stock WHERE item_no = ? AND location = ?').get(itemNo, location);
 }));
 

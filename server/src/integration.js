@@ -60,8 +60,10 @@ async function bc(method, path, body) {
   }
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    // A missing Mapping Setup is fixed by Finance in BC, so the message waits and tries again (UC-03).
-    const retryable = res.status >= 500 || res.status === 408 || res.status === 429 || data?.code === 'MAPPING_MISSING';
+    // Fixed by a person in BC, so the message waits and tries again: a missing Mapping Setup (Finance, UC-03) or
+    // missing stock at the clinic's location (Procurement receives it, UC-04).
+    const retryable = res.status >= 500 || res.status === 408 || res.status === 429
+      || data?.code === 'MAPPING_MISSING' || data?.code === 'INSUFFICIENT_STOCK';
     throw new BcError(res.status, `${res.status}: ${data?.error ?? res.statusText}`, retryable, data?.code);
   }
   return data;
@@ -125,7 +127,10 @@ export function createIntegration(db) {
     });
   }
 
-  /** Delivered order → item usage per unit, reimbursement and co-payment, then complete the job. */
+  /**
+   * UC-04 Deliver device: delivered order → item usage per unit (with the serial numbers the CPO recorded),
+   * reimbursement and co-payment, then complete the job. Design: dev/embla/design-dsl/usecases/docs/05-uc04-deliver-device.md.
+   */
   function orderDelivered(order) {
     if (!SENDS_PATIENT_DATA) return;
     // Orders from before the integration existed have no job yet.
@@ -143,8 +148,8 @@ export function createIntegration(db) {
           externalId: `${order.id}:item:${item.id}:${unit}`,
           itemNo: item.itemNo,
           quantity: 1,
-          // Stand-in for the serial number the CPO would scan on delivery.
-          serialNo: `SN-${order.orderNo}-${item.id}-${unit}`,
+          // The serial number the CPO recorded at delivery (orders.js requires one per unit).
+          serialNo: item.serials?.[unit - 1] ?? `SN-${order.orderNo}-${item.id}-${unit}`,
         });
       }
     }
