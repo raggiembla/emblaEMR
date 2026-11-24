@@ -210,6 +210,12 @@ function BusinessCentral({ order, canRetry, onRetry }: { order: Order; canRetry:
             <Status {...job} />
             {job.data && (
               <>
+                <div className="facts small">
+                  <span><b>Customer</b> {job.data.customerNo}</span>
+                  <span><b>Location</b> {job.data.locationCode ?? '—'}</span>
+                  <span><b>EMR case</b> {job.data.emrCaseNo ?? '—'}</span>
+                  <span><b>Template</b> {job.data.jobTemplate}</span>
+                </div>
                 <table className="grid compact">
                   <thead><tr><th>Item usage</th><th>Serial No.</th><th className="num">Qty</th><th className="num">Amount</th></tr></thead>
                   <tbody>

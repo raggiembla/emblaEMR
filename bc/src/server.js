@@ -101,6 +101,8 @@ const customerJson = (c) => ({ no: c.no, externalId: c.external_id, name: c.name
 const jobJson = (j) => ({
   no: j.no, externalId: j.external_id, customerNo: j.customer_no, description: j.description,
   jobTemplate: j.job_template, status: j.status, createdAt: j.created_at, updatedAt: j.updated_at,
+  sourceType: j.source_type ?? null, emrPatientId: j.emr_patient_id ?? null, emrCaseNo: j.emr_case_no ?? null,
+  locationCode: j.clinic_code ?? null,
 });
 
 function jobDetail(no) {
@@ -221,21 +223,36 @@ app.get('/job/jobs', route(() =>
 
 app.get('/job/jobs/:no', route((req) => jobDetail(req.params.no)));
 
+// JobStatus (UC-03): the job behind an EMR case, by the EMR's externalId. Lets an EMR find its job number again,
+// e.g. after a lost response, without keeping state of its own.
+app.get('/job/jobStatus', route((req) => {
+  const job = db.prepare('SELECT * FROM jobs WHERE external_id = ?').get(String(req.query.externalId ?? ''));
+  if (!job) throw new HttpError(404, `No job for externalId ${req.query.externalId}`);
+  const { totals } = jobDetail(job.no);
+  return { jobNo: job.no, status: job.status, customerNo: job.customer_no, locationCode: job.clinic_code, totals };
+}));
+
+// Create Job. Link fields (UC-03): with a sourceType the EMR also sends its patient ID, its case number and its
+// clinic code; BC resolves the clinic to a BC location through Mapping Setup (422 MAPPING_MISSING if Finance has
+// not mapped it yet).
 app.post('/job/jobs', route((req, res) => {
-  const { externalId, customerNo, description } = req.body ?? {};
+  const { externalId, customerNo, description, sourceType, externalPatientId, externalCaseNo, externalClinicCode } = req.body ?? {};
   const found = existing('jobs', externalId, res);
   if (found) return jobJson(found);
   if (!db.prepare('SELECT 1 FROM customers WHERE no = ?').get(customerNo ?? '')) {
     throw new HttpError(400, `Customer ${customerNo} does not exist`);
   }
+  const clinicCode = sourceType && externalClinicCode ? resolve(sourceType, 'clinic', externalClinicCode, req.path) : null;
   // Create Job reads the job template from WS Integration Setup.
   const template = db.prepare("SELECT value FROM ws_integration_setup WHERE key = 'job_template'").get().value;
   const no = nextNo('jobs', 'J');
   const ts = now();
   db.prepare(
-    `INSERT INTO jobs (no, external_id, customer_no, description, job_template, status, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, 'Open', ?, ?)`,
-  ).run(no, externalId, customerNo, description ?? null, template, ts, ts);
+    `INSERT INTO jobs (no, external_id, customer_no, description, job_template, status, created_at, updated_at,
+                       source_type, emr_patient_id, emr_case_no, clinic_code)
+     VALUES (?, ?, ?, ?, ?, 'Open', ?, ?, ?, ?, ?, ?)`,
+  ).run(no, externalId, customerNo, description ?? null, template, ts, ts,
+    sourceType ?? null, externalPatientId ?? null, externalCaseNo ?? null, clinicCode);
   return jobJson(getJob(no));
 }));
 

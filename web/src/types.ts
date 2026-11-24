@@ -204,6 +204,11 @@ export interface BcJob {
   description: string;
   jobTemplate: string;
   status: 'Open' | 'Completed' | 'Invoiced';
+  // UC-03 link fields: which EMR, its patient ID and case number, and the clinic's BC location.
+  sourceType: string | null;
+  emrPatientId: string | null;
+  emrCaseNo: string | null;
+  locationCode: string | null;
   itemUsage: { id: number; itemNo: string; description: string; quantity: number; unitPrice: number; amount: number; serialNo: string | null }[];
   planningLines: { id: number; lineType: string; billTo: string; amount: number; invoiceNo: string | null }[];
   invoices: { no: string; billTo: string; amount: number; postedAt: string }[];

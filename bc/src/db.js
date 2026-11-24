@@ -44,6 +44,13 @@ const MAPPING = [
   ['CLINICBUDDY', 'clinic', 'OSL-01', 'MAIN'],
 ];
 
+// emblaEMR's clinics → BC location. Like ClinicBuddy's, every clinic draws from location MAIN in this simulation.
+// Reykjavík and Sydney are left out on purpose: their regions send no patient cases to BC (data residency).
+const EMBLAEMR_MAPPING = [
+  ['EMBLAEMR', 'clinic', 'us-boston', 'MAIN'],
+  ['EMBLAEMR', 'clinic', 'us-worcester', 'MAIN'],
+];
+
 export function openDb() {
   const db = new DatabaseSync(DB_PATH);
   db.exec('PRAGMA journal_mode = WAL');
@@ -107,10 +114,20 @@ export function openDb() {
     );
   `);
 
+  // UC-03 (24.11.2026): Create Job carries the link fields from the target flow: which EMR, its patient ID and case
+  // number, and the clinic's BC location (column clinic_code, resolved through Mapping Setup kind 'clinic').
+  const jobCols = db.prepare('PRAGMA table_info(jobs)').all().map((c) => c.name);
+  for (const col of ['source_type', 'emr_patient_id', 'emr_case_no', 'clinic_code']) {
+    if (!jobCols.includes(col)) db.exec(`ALTER TABLE jobs ADD COLUMN ${col} TEXT`);
+  }
+
   if (!db.prepare('SELECT COUNT(*) AS n FROM mapping_setup').get().n) {
     const m = db.prepare('INSERT INTO mapping_setup VALUES (?, ?, ?, ?, ?)');
     for (const row of MAPPING) m.run(...row, new Date().toISOString());
   }
+  // emblaEMR's clinics (tenant ids) → BC location. Added to existing databases too; Finance can change them.
+  const addMapping = db.prepare('INSERT OR IGNORE INTO mapping_setup VALUES (?, ?, ?, ?, ?)');
+  for (const row of EMBLAEMR_MAPPING) addMapping.run(...row, new Date().toISOString());
 
   if (!db.prepare('SELECT COUNT(*) AS n FROM items').get().n) {
     const item = db.prepare('INSERT INTO items VALUES (?, ?, ?, ?, ?, ?, ?)');

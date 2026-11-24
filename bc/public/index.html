@@ -310,6 +310,8 @@
             a.onclick = (e) => { e.preventDefault(); showCustomer(j.customerNo); };
             return a;
           } },
+        { key: 'location', label: 'Location', value: (j) => j.locationCode ?? '' },
+        { key: 'emrCase', label: 'EMR case', value: (j) => j.emrCaseNo ?? '', text: (j) => j.emrCaseNo ? `${j.sourceType ?? ''} ${j.emrCaseNo}` : '' },
         { key: 'template', label: 'Template', value: (j) => j.jobTemplate },
         { key: 'status', label: 'Status', value: (j) => j.status },
         { key: 'created', label: 'Created', value: (j) => j.createdAt, text: (j) => time(j.createdAt) },

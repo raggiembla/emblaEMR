@@ -66,6 +66,7 @@ export function registerOrderRoutes(app, db, integration) {
     id: o.id,
     orderNo: o.order_no,
     patientId: o.patient_id,
+    tenantId: o.tenant_id,
     patientName: `${cleanName(o.last)}, ${cleanName(o.first)}`,
     type: o.order_type,
     side: o.side,
@@ -149,7 +150,7 @@ export function registerOrderRoutes(app, db, integration) {
       const insertItem = db.prepare('INSERT INTO order_items (order_id, item_no, qty, unit_price) VALUES (?, ?, ?, ?)');
       for (const l of lines) insertItem.run(id, l.itemNo, l.qty, l.unitPrice);
       logEvent(id, 'created', ORDER_STATUSES[0], `${lines.length} item(s)`, req.user.email);
-      integration.orderCreated({ id, orderNo, patientId: req.params.id, type });
+      integration.orderCreated({ id, orderNo, patientId: req.params.id, type, tenantId: req.user.tenantId });
       db.exec('COMMIT');
     } catch (e) {
       db.exec('ROLLBACK');

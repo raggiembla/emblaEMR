@@ -32,11 +32,15 @@ const BC_API = {
   'job.reimbursement': 'Job Reimbursement', 'job.coPayment': 'Co-Payment Invoice', 'job.complete': 'Complete Job',
 };
 
+// How emblaEMR identifies itself to BC's Mapping Setup (Source Type).
+const SOURCE_TYPE = 'EMBLAEMR';
+
 class BcError extends Error {
-  constructor(status, message, retryable) {
+  constructor(status, message, retryable, code) {
     super(message);
     this.status = status;
     this.retryable = retryable;
+    this.code = code;
   }
 }
 
@@ -56,8 +60,9 @@ async function bc(method, path, body) {
   }
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    const retryable = res.status >= 500 || res.status === 408 || res.status === 429;
-    throw new BcError(res.status, `${res.status}: ${data?.error ?? res.statusText}`, retryable);
+    // A missing Mapping Setup is fixed by Finance in BC, so the message waits and tries again (UC-03).
+    const retryable = res.status >= 500 || res.status === 408 || res.status === 429 || data?.code === 'MAPPING_MISSING';
+    throw new BcError(res.status, `${res.status}: ${data?.error ?? res.statusText}`, retryable, data?.code);
   }
   return data;
 }
@@ -83,24 +88,39 @@ export function createIntegration(db) {
 
   // ---- What each order change sends. Called by orders.js inside its transaction. ----
 
-  /** New order → BC customer (once per patient) and a BC job for the patient case. */
+  /**
+   * UC-03 Create patient case: new order → BC customer (once per patient) and a BC job for the patient case.
+   * Design: dev/embla/design-dsl/usecases/docs/04-uc03-create-patient-case.md.
+   */
   function orderCreated(order) {
     if (!SENDS_PATIENT_DATA) {
       logOrderEvent(order.id, `Not sent to Business Central: ${REGION.policy}`);
       return;
     }
-    if (!linkOf('patient', order.patientId)) {
-      const p = db.prepare('SELECT FIRST, LAST, ADDRESS, CITY, STATE, ZIP FROM patients WHERE Id = ?').get(order.patientId);
-      // Only what billing needs: name and address. No diagnosis or other clinical data goes to the ERP.
+    // A customer is created once per patient: skip if BC already has one, or one is already waiting in the outbox.
+    const customerQueued = db.prepare(
+      "SELECT 1 FROM integration_outbox WHERE kind = 'customer.create' AND json_extract(payload, '$.externalId') = ? AND status != 'failed'",
+    ).get(order.patientId);
+    if (!linkOf('patient', order.patientId) && !customerQueued) {
+      const p = db.prepare(
+        `SELECT p.FIRST, p.LAST, p.ADDRESS, p.CITY, p.STATE, p.ZIP, d.address2, d.country
+         FROM patients p LEFT JOIN patient_details d ON d.patient_id = p.Id WHERE p.Id = ?`,
+      ).get(order.patientId);
+      // Only what an invoice needs: name and billing address (ADR-0003). No date of birth, SSN, phone, email,
+      // diagnosis or other clinical data goes to the ERP.
       enqueue(order.id, 'customer.create', {
         externalId: order.patientId,
         name: `${cleanName(p.FIRST)} ${cleanName(p.LAST)}`,
-        address: `${p.ADDRESS}, ${p.CITY}, ${p.STATE} ${p.ZIP}`,
+        address: [[p.ADDRESS, p.address2].filter(Boolean).join(', '), p.CITY, `${p.STATE} ${p.ZIP}`.trim(), p.country]
+          .filter(Boolean).join(', '),
       });
     }
+    // Link fields: the EMR's patient ID, case number and clinic, so BC and the EMR can find each other's records.
     enqueue(order.id, 'job.create', {
       externalId: order.id,
       patientId: order.patientId,
+      caseNo: order.orderNo,
+      clinic: order.tenantId,
       description: `${order.orderNo} · ${order.type}`,
     });
   }
@@ -155,9 +175,13 @@ export function createIntegration(db) {
     'job.create': async (orderId, p) => {
       const customerNo = linkOf('patient', p.patientId);
       if (!customerNo) throw new BcError(null, 'Patient has no BC customer yet', true);
-      const j = await bc('POST', '/job/jobs', { externalId: p.externalId, customerNo, description: p.description });
+      // Messages queued before UC-03 have no case number or clinic; they still create a job, without the links.
+      const j = await bc('POST', '/job/jobs', {
+        externalId: p.externalId, customerNo, description: p.description,
+        ...(p.clinic && { sourceType: SOURCE_TYPE, externalPatientId: p.patientId, externalCaseNo: p.caseNo, externalClinicCode: p.clinic }),
+      });
       link('order', orderId, j.no);
-      logOrderEvent(orderId, `Job ${j.no} created in Business Central for customer ${customerNo}`);
+      logOrderEvent(orderId, `Job ${j.no} created in Business Central for customer ${customerNo}${j.locationCode ? `, location ${j.locationCode}` : ''}`);
       return `Job ${j.no}`;
     },
     'job.itemUsage': async (orderId, p) => {
@@ -301,8 +325,9 @@ export function createIntegration(db) {
       try {
         res.json(await handler(req));
       } catch (e) {
-        if (!(e instanceof BcError)) console.error(e);
-        res.status(e instanceof BcError ? 502 : e.status ?? 500).json({ error: e.message });
+        // Expected answers (404, 409) are not crashes; only unexpected errors are logged.
+        if (!(e instanceof BcError) && !(e.status < 500)) console.error(e);
+        res.status(e instanceof BcError ? (e.status === 404 ? 404 : 502) : e.status ?? 500).json({ error: e.message });
       }
     };
     const optional = (p) => p.then((v) => v, (e) => ({ error: e.message }));
@@ -353,6 +378,14 @@ export function createIntegration(db) {
     app.post('/api/integration/catalog/sync', manage, route(async () => ({ items: await syncCatalog(), syncedAt: state.catalogSyncedAt })));
     app.get('/api/integration/bc/api-log', read, route(() => bc('GET', '/admin/apiLog?limit=50')));
     app.post('/api/integration/bc/chaos', manage, route((req) => bc('POST', '/admin/chaos', { failureRate: req.body?.failureRate })));
+
+    // JobStatus (UC-03): the BC job for one of this clinic's orders, looked up by the order id (BC's externalId).
+    app.get('/api/integration/bc/jobStatus/:orderId', requirePermission('orders.read', 'integration.read'), route((req) => {
+      if (!db.prepare('SELECT 1 FROM orders WHERE id = ? AND tenant_id = ?').get(req.params.orderId, req.user.tenantId)) {
+        throw Object.assign(new Error('Order not found'), { status: 404 });
+      }
+      return bc('GET', `/job/jobStatus?externalId=${encodeURIComponent(req.params.orderId)}`);
+    }));
 
     // The BC job behind one of this clinic's orders.
     app.get('/api/integration/bc/jobs/:no', requirePermission('orders.read', 'integration.read'), route((req) => {
