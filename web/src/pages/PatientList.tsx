@@ -3,7 +3,11 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useApi } from '../api';
 import { Card, Status, Tags } from '../components';
 import { useSession } from '../session';
+import { demoPatientNo } from '../demo';
 import type { PatientSummary } from '../types';
+
+// Show-off for demos (switch in ../demo.ts): the patient with the most to show pulses in the list.
+const DEMO_PATIENT = demoPatientNo();
 
 // UC-02 Find patient. Laid out like Nymbl's "All Patients". Design and requirements:
 // dev/embla/design-dsl/usecases/docs/03-uc02-find-patient.md. Search and status filter run on the server; the
@@ -121,11 +125,15 @@ export default function PatientList() {
             </thead>
             <tbody>
               {shown.map((p) => (
-                <tr key={p.id} className={p.status === 'inactive' ? 'inactive' : undefined}
-                  onClick={() => navigate(`/patients/${p.id}`)}>
+                <tr key={p.id} className={p.patientNo === DEMO_PATIENT ? 'demo-pick' : p.status === 'inactive' ? 'inactive' : undefined}
+                  onClick={() => navigate(`/patients/${p.id}`)}
+                  title={p.patientNo === DEMO_PATIENT ? 'This is the one. Click me!' : undefined}>
                   <td className="mono">{p.patientNo ?? '—'}</td>
                   <td>
-                    <Link to={`/patients/${p.id}`} onClick={(e) => e.stopPropagation()}>{p.lastName}, {p.firstName}</Link>
+                    <Link to={`/patients/${p.id}`} onClick={(e) => e.stopPropagation()}>
+                      {p.patientNo === DEMO_PATIENT ? <span className="shimmer">{p.lastName}, {p.firstName}</span> : <>{p.lastName}, {p.firstName}</>}
+                    </Link>
+                    {p.patientNo === DEMO_PATIENT && <span className="demo-badge">★ Demo pick</span>}
                     {p.preferredName && <span className="muted"> ({p.preferredName})</span>}
                     {' '}<Tags tags={p.tags} />
                   </td>

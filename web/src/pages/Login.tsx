@@ -1,10 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { DemoUser } from '../types';
 import { REGION_LABEL } from '../format';
+import { demoUser } from '../demo';
 
-// Show-off for demos: the demo user named here pulses, shimmers and wears a "Demo pick" badge in the list.
-// Switched in the code on request: null = off, an email (e.g. 'cpo@boston.example') = on. Reload the page after.
-const DEMO_PICK: string | null = null;
+// Show-off for demos (switch in ../demo.ts): the demo user pulses in the list.
+const DEMO_PICK = demoUser();
 
 export default function Login({ onSignIn }: { onSignIn: (email: string, password: string) => Promise<void> }) {
   const [email, setEmail] = useState('');
