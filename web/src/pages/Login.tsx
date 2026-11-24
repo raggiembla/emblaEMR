@@ -2,23 +2,9 @@ import { useEffect, useState, type FormEvent } from 'react';
 import type { DemoUser } from '../types';
 import { REGION_LABEL } from '../format';
 
-// Show-off for demos, off by default: ?demo makes the usual demo user (cpo@boston.example) pulse in the list;
-// ?demo=<email> picks another user. The browser remembers it (signing out drops the ?demo from the address)
-// until ?demo=off.
-const DEMO_KEY = 'emblaemr.demoPick';
-const DEMO_PARAM = new URLSearchParams(window.location.search).get('demo');
-// Read when the app loads, on any page: ?demo=off must work while signed in too.
-try {
-  if (DEMO_PARAM === 'off') localStorage.removeItem(DEMO_KEY);
-  else if (DEMO_PARAM !== null) localStorage.setItem(DEMO_KEY, DEMO_PARAM || 'cpo@boston.example');
-} catch { /* storage blocked: the URL alone decides */ }
-function demoPick(): string | null {
-  try {
-    return localStorage.getItem(DEMO_KEY);
-  } catch {
-    return DEMO_PARAM === null || DEMO_PARAM === 'off' ? null : DEMO_PARAM || 'cpo@boston.example';
-  }
-}
+// Show-off for demos: the demo user named here pulses, shimmers and wears a "Demo pick" badge in the list.
+// Switched in the code on request: null = off, an email (e.g. 'cpo@boston.example') = on. Reload the page after.
+const DEMO_PICK: string | null = null;
 
 export default function Login({ onSignIn }: { onSignIn: (email: string, password: string) => Promise<void> }) {
   const [email, setEmail] = useState('');
@@ -26,7 +12,6 @@ export default function Login({ onSignIn }: { onSignIn: (email: string, password
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [demo, setDemo] = useState<DemoUser[]>([]);
-  const [DEMO_PICK] = useState(demoPick);
 
   useEffect(() => {
     fetch('/api/auth/demo-users').then((r) => (r.ok ? r.json() : [])).then(setDemo).catch(() => setDemo([]));
