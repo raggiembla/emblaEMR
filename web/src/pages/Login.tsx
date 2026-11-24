@@ -3,9 +3,19 @@ import type { DemoUser } from '../types';
 import { REGION_LABEL } from '../format';
 
 // Show-off for demos, off by default: ?demo makes the usual demo user (cpo@boston.example) pulse in the list;
-// ?demo=<email> picks another user.
-const DEMO_PARAM = new URLSearchParams(window.location.search).get('demo');
-const DEMO_PICK = DEMO_PARAM === null ? null : DEMO_PARAM || 'cpo@boston.example';
+// ?demo=<email> picks another user. The browser remembers it (signing out drops the ?demo from the address)
+// until ?demo=off.
+const DEMO_KEY = 'emblaemr.demoPick';
+function demoPick(): string | null {
+  const param = new URLSearchParams(window.location.search).get('demo');
+  try {
+    if (param === 'off') localStorage.removeItem(DEMO_KEY);
+    else if (param !== null) localStorage.setItem(DEMO_KEY, param || 'cpo@boston.example');
+    return localStorage.getItem(DEMO_KEY);
+  } catch {
+    return param && param !== 'off' ? param : param === '' ? 'cpo@boston.example' : null;
+  }
+}
 
 export default function Login({ onSignIn }: { onSignIn: (email: string, password: string) => Promise<void> }) {
   const [email, setEmail] = useState('');
@@ -13,6 +23,7 @@ export default function Login({ onSignIn }: { onSignIn: (email: string, password
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [demo, setDemo] = useState<DemoUser[]>([]);
+  const [DEMO_PICK] = useState(demoPick);
 
   useEffect(() => {
     fetch('/api/auth/demo-users').then((r) => (r.ok ? r.json() : [])).then(setDemo).catch(() => setDemo([]));
