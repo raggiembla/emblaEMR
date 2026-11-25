@@ -1,6 +1,6 @@
 // Show-off for demos: what to pick pulses, shimmers and wears a "Demo pick" badge.
 // Switched in the code on request ("demo on" / "demo off"); reload the page after.
-export const DEMO_ON: boolean = false;
+export const DEMO_ON: boolean = true;
 
 /** The demo user to sign in as: the Boston CPO, who can register patients, create cases and see BC jobs. */
 export const DEMO_USER = 'cpo@boston.example';
