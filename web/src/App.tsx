@@ -76,9 +76,38 @@ function Shell() {
               {can('patients.write') && <NavLink to="/crm/add">Add Activity</NavLink>}
             </NavGroup>
           )}
+          {/* Reporting like Nymbl's current menu: the reports themselves, in sub-groups that open and close. */}
           <NavGroup icon={ICON.reporting} label="Reporting" paths={['/', '/reports']}>
             <NavLink to="/" end>Dashboard</NavLink>
-            {can('orders.read') && <NavLink to="/reports">Reports</NavLink>}
+            {can('orders.read') && (
+              <>
+                <NavLink to="/reports" end>All Reports</NavLink>
+                <NavSub label="Financials" paths={['/reports/outstanding-balances', '/reports/claim-status']}>
+                  <a href="http://localhost:4100" target="_blank" rel="noreferrer" title="In the BC option, the ledger is Business Central's">General Ledger <span className="nav-bc">BC</span></a>
+                  <a href="http://localhost:4100" target="_blank" rel="noreferrer" title="Payments are posted in Business Central">Payments <span className="nav-bc">BC</span></a>
+                  {can('billing.read') && <NavLink to="/reports/outstanding-balances">Balances</NavLink>}
+                </NavSub>
+                <NavSub label="Scheduling" paths={['/reports/practitioner-visits', '/reports/cancelled-appointments', '/reports/no-show-appointments']}>
+                  <NavLink to="/reports/practitioner-visits">Practitioner Appointments</NavLink>
+                  <NavLink to="/reports/cancelled-appointments">Cancelled to Reschedule</NavLink>
+                  <NavLink to="/reports/no-show-appointments">No Shows to Reschedule</NavLink>
+                </NavSub>
+                <NavSub label="Purchasing & Inventory" paths={['/reports/purchasing-history', '/reports/low-inventory']}>
+                  <NavLink to="/reports/purchasing-history">Purchasing History</NavLink>
+                  <NavLink to="/reports/low-inventory">Low Inventory Stock</NavLink>
+                </NavSub>
+                <NavSub label="Efficiency" paths={['/reports/new-patients', '/reports/delivered-not-billed', '/reports/rx-status-changes',
+                  '/reports/claim-status', '/reports/patient-last-touch', '/reports/avg-days-to-deliver', '/reports/fabrication-past-due']}>
+                  <NavLink to="/reports/new-patients">New Patients</NavLink>
+                  <NavLink to="/reports/avg-days-to-deliver">Prescription Timelines</NavLink>
+                  <NavLink to="/reports/delivered-not-billed">Delivered Prescription Not Billed</NavLink>
+                  <NavLink to="/reports/rx-status-changes">Prescription Status Change Tracking</NavLink>
+                  {can('billing.read') && <NavLink to="/reports/claim-status">Claim Status Change Tracking</NavLink>}
+                  <NavLink to="/reports/fabrication-past-due">Fabrications Past Due</NavLink>
+                  <NavLink to="/reports/patient-last-touch">Patient Last Touch</NavLink>
+                </NavSub>
+              </>
+            )}
           </NavGroup>
           <NavGroup icon={ICON.productivity} label="Productivity" paths={['/orders']}>
             {can('orders.read') && <NavLink to="/orders">Orders work list</NavLink>}
@@ -164,6 +193,20 @@ function NavGroup({ icon, label, paths, defaultOpen = false, children }: {
         <span className="nav-icon">{icon}</span>
       </button>
       {open && <div className="nav-group-items">{children}</div>}
+    </div>
+  );
+}
+
+/** A sub-group inside a menu group (Nymbl's Reporting → Financials, Scheduling, ...). Opens on its own pages. */
+function NavSub({ label, paths, children }: { label: string; paths: string[]; children: ReactNode }) {
+  const { pathname } = useLocation();
+  const [open, setOpen] = useState(paths.includes(pathname));
+  return (
+    <div className={`nav-subgroup${open ? ' open' : ''}`}>
+      <button className="nav-subgroup-head" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <span>{label}</span><span className="nav-chevron">{open ? '▾' : '▸'}</span>
+      </button>
+      {open && <div className="nav-subgroup-items">{children}</div>}
     </div>
   );
 }

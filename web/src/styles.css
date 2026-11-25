@@ -104,6 +104,14 @@ input, select { font: inherit; padding: 0.45rem 0.65rem; border: 1px solid var(-
 .nav-icon { display: flex; opacity: 0.9; }
 .nav-group-items { display: flex; flex-direction: column; gap: 0.15rem; margin: 0.2rem 0 0.35rem 0.9rem; }
 .nav-group-items a { font-size: 0.92rem; padding: 0.4rem 0.75rem; }
+.nav-subgroup-head {
+  display: flex; justify-content: space-between; align-items: center; width: 100%; background: none; border: 0; border-radius: 6px;
+  color: var(--brand-ink); padding: 0.4rem 0.75rem; font: inherit; font-size: 0.92rem; text-align: left; cursor: pointer; opacity: 0.9;
+}
+.nav-subgroup-head:hover { background: rgba(255, 255, 255, 0.12); }
+.nav-subgroup-items { display: flex; flex-direction: column; gap: 0.1rem; margin: 0.1rem 0 0.3rem 0.8rem; }
+.nav-subgroup-items a { font-size: 0.85rem !important; padding: 0.3rem 0.75rem !important; line-height: 1.25; }
+.nav-bc { font-size: 0.62rem; font-weight: 700; background: rgba(255, 255, 255, 0.2); border-radius: 3px; padding: 0 0.25rem; margin-left: 0.2rem; }
 .nav-soon { font-size: 0.92rem; padding: 0.4rem 0.75rem; opacity: 0.45; cursor: default; }
 /* Nymbl mock-up: Prescription Summary */
 .quick-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; }
@@ -255,6 +263,8 @@ input, select { font: inherit; padding: 0.45rem 0.65rem; border: 1px solid var(-
 .crm-note { min-width: 280px; }
 /* Column headings with Nymbl's filter funnel, and the Actions column pinned to the right. */
 .crm-th { position: relative; white-space: nowrap; }
+.funnel-wrap { position: static; }
+.rx-summary { overflow: visible; }
 .crm-th .sort-arrow { margin-left: 0.2rem; color: var(--muted); }
 .funnel { border: 0; background: none; padding: 0 0.15rem; color: var(--muted); vertical-align: middle; cursor: pointer; }
 .funnel.on { color: #fff; background: var(--accent); border-radius: 4px; }

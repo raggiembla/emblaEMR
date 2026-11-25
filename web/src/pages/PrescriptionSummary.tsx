@@ -4,6 +4,7 @@ import { useApi } from '../api';
 import { Card, Status, StatusPill } from '../components';
 import { ORDER_FLOW, STATUS_LABEL, date, money } from '../format';
 import type { OrderStatus, OrderSummary } from '../types';
+import ColumnFunnel from '../ColumnFunnel';
 
 // Nymbl mock-up: "Prescription Summary". A prescription is an emblaEMR case (order). Quick filters with dollar totals,
 // filters, a sortable table and a CSV export. Nymbl's authorization cards need payer-authorization data emblaEMR
@@ -69,6 +70,25 @@ function sortValue(p: Prescription, key: SortKey): string | number {
   }
 }
 
+/** What a cell shows, for the column funnels. */
+function cellText(p: Prescription, key: SortKey): string {
+  switch (key) {
+    case 'patient': return `# ${p.patientNo ?? ''} | ${p.patientName}`;
+    case 'prescription': return `# ${p.orderNo} | ${p.description}`;
+    case 'device': return DEVICE[p.type] ?? p.type;
+    case 'branch': return p.branch;
+    case 'status': return STATUS_LABEL[p.status as OrderStatus] ?? p.status;
+    case 'days': return String(p.daysInStatus ?? '');
+    case 'created': return date(p.createdAt);
+    case 'createdBy': return p.createdBy ?? '';
+    case 'total': return String(p.total);
+  }
+}
+const FUNNEL_OPTIONS: Partial<Record<SortKey, string[]>> = {
+  device: ['Prosthetic', 'Orthotic'],
+  status: [...ORDER_FLOW, 'cancelled'].map((s) => STATUS_LABEL[s as OrderStatus] ?? s),
+};
+
 function exportCsv(rows: Prescription[]) {
   const cells = (p: Prescription) => [p.patientNo ?? '', p.patientName, p.orderNo, p.description, DEVICE[p.type] ?? p.type, p.branch,
     STATUS_LABEL[p.status as OrderStatus] ?? p.status, p.daysInStatus ?? '', date(p.createdAt), p.createdBy ?? '', p.practitioner ?? '',
@@ -93,6 +113,8 @@ export default function PrescriptionSummary() {
   const [practitioner, setPractitioner] = useState('');
   const [device, setDevice] = useState('');
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'created', desc: true });
+  // Funnel filter per column heading (Nymbl): "contains" on what the cell shows, or a pick for device type and status.
+  const [colFilters, setColFilters] = useState<Partial<Record<SortKey, string>>>({});
 
   const all = useMemo(() => data ?? [], [data]);
   const practitioners = useMemo(() => [...new Set(all.map((p) => p.practitioner).filter((x): x is string => !!x))].sort(), [all]);
@@ -107,14 +129,15 @@ export default function PrescriptionSummary() {
       .filter((p) => !device || p.type === device)
       .filter((p) => !q || [p.patientName, p.orderNo, p.description, String(p.patientNo ?? ''), p.bc.jobNo ?? '']
         .some((v) => v.toLowerCase().includes(q)))
+      .filter((p) => Object.entries(colFilters).every(([k, v]) => !v || cellText(p, k as SortKey).toLowerCase().includes(v.toLowerCase())))
       .sort((a, b) => {
         const x = sortValue(a, sort.key), y = sortValue(b, sort.key);
         return (x < y ? -1 : x > y ? 1 : 0) * (sort.desc ? -1 : 1);
       });
-  }, [all, quickTest, search, statusFilter, practitioner, device, sort]);
+  }, [all, quickTest, search, statusFilter, practitioner, device, sort, colFilters]);
 
-  const activeFilters = [statusFilter, practitioner, device, search.trim()].filter(Boolean).length;
-  const clear = () => { setSearch(''); setStatusFilter(''); setPractitioner(''); setDevice(''); };
+  const activeFilters = [statusFilter, practitioner, device, search.trim(), ...Object.values(colFilters)].filter(Boolean).length;
+  const clear = () => { setSearch(''); setStatusFilter(''); setPractitioner(''); setDevice(''); setColFilters({}); };
   const sortBy = (key: SortKey) => setSort((s) => ({ key, desc: s.key === key ? !s.desc : key === 'created' || key === 'total' || key === 'days' }));
 
   return (
@@ -173,8 +196,11 @@ export default function PrescriptionSummary() {
                 <thead>
                   <tr>
                     {COLUMNS.map(([key, label]) => (
-                      <th key={key} className={`sortable${key === 'total' || key === 'days' ? ' num' : ''}`} onClick={() => sortBy(key)}>
-                        {label}{sort.key === key ? (sort.desc ? ' ↓' : ' ↑') : ' ⇅'}
+                      <th key={key} className={`crm-th${key === 'total' || key === 'days' ? ' num' : ''}`}>
+                        <span className="sortable" onClick={() => sortBy(key)}>{label}</span>
+                        <ColumnFunnel label={label} value={colFilters[key] ?? ''} options={FUNNEL_OPTIONS[key]}
+                          onChange={(v) => setColFilters({ ...colFilters, [key]: v })} />
+                        <span className="sortable sort-arrow" onClick={() => sortBy(key)}>{sort.key === key ? (sort.desc ? '↓' : '↑') : '⇅'}</span>
                       </th>
                     ))}
                     <th>Business Central</th>
