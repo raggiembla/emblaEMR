@@ -255,12 +255,16 @@ export function createIntegration(db) {
     try {
       const items = await bc('GET', '/cliniccommercial/items');
       const upsert = db.prepare(
-        `INSERT INTO catalog_items (item_no, name, category, order_type, hcpcs, unit_price, inventory, tracking)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO catalog_items (item_no, name, category, order_type, hcpcs, unit_price, inventory, tracking, vendor, vendor_phone, manufacturer, unit_cost)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (item_no) DO UPDATE SET name = excluded.name, category = excluded.category, order_type = excluded.order_type,
-           hcpcs = excluded.hcpcs, unit_price = excluded.unit_price, inventory = excluded.inventory, tracking = excluded.tracking`,
+           hcpcs = excluded.hcpcs, unit_price = excluded.unit_price, inventory = excluded.inventory, tracking = excluded.tracking,
+           vendor = excluded.vendor, vendor_phone = excluded.vendor_phone, manufacturer = excluded.manufacturer, unit_cost = excluded.unit_cost`,
       );
-      for (const i of items) upsert.run(i.no, i.description, i.itemCategory, i.orderType, i.hcpcs, i.unitPrice, i.inventory, i.tracking);
+      for (const i of items) {
+        upsert.run(i.no, i.description, i.itemCategory, i.orderType, i.hcpcs, i.unitPrice, i.inventory, i.tracking,
+          i.vendor ?? null, i.vendorPhone ?? null, i.manufacturer ?? null, i.unitCost ?? null);
+      }
       state.catalogSyncedAt = now();
       state.catalogError = null;
       return items.length;
@@ -286,10 +290,65 @@ export function createIntegration(db) {
     }
   }
 
+  // ---- UC-05 Purchase orders: Order Item Request out, Order Status back ----
+
+  /** Sends purchase orders that are waiting, one request per PO, all lines in it. Retries like the outbox. */
+  async function sendPurchaseOrders() {
+    const due = db.prepare(
+      "SELECT * FROM purchase_orders WHERE bc_status = 'pending' AND (bc_next_at IS NULL OR bc_next_at <= ?) ORDER BY created_at LIMIT 10",
+    ).all(now());
+    for (const po of due) {
+      const lines = db.prepare('SELECT * FROM purchase_order_lines WHERE po_id = ? ORDER BY line_no').all(po.id);
+      const attempts = po.bc_attempts + 1;
+      try {
+        const status = await bc('POST', '/purchase/orderItemRequests', {
+          externalId: po.id, sourceType: SOURCE_TYPE, externalClinicCode: po.tenant_id, reference: po.po_no,
+          lines: lines.map((l) => ({
+            externalId: `${po.id}:${l.id}`, itemNo: l.item_no, quantity: l.qty,
+            unitCost: Math.round((l.pur_price - l.discount) * 100) / 100,
+            // A patient-specific line is linked to the patient's job, where the region allows patient data in BC.
+            jobNo: SENDS_PATIENT_DATA && l.order_id ? linkOf('order', l.order_id) : null,
+          })),
+        });
+        db.prepare("UPDATE purchase_orders SET bc_status = 'sent', bc_attempts = ?, bc_error = NULL WHERE id = ?").run(attempts, po.id);
+        applyPurchaseStatus(po.id, status);
+      } catch (e) {
+        const giveUp = !e.retryable || attempts >= MAX_ATTEMPTS;
+        db.prepare('UPDATE purchase_orders SET bc_status = ?, bc_attempts = ?, bc_error = ?, bc_next_at = ? WHERE id = ?')
+          .run(giveUp ? 'failed' : 'pending', attempts, e.message, new Date(Date.now() + backoffSeconds(attempts) * 1000).toISOString(), po.id);
+        if (!(e instanceof BcError)) console.error(e);
+      }
+    }
+  }
+
+  /** Writes BC's Order Status onto the PO and its lines. */
+  function applyPurchaseStatus(poId, status) {
+    db.prepare('UPDATE purchase_orders SET bc_state = ?, bc_synced_at = ? WHERE id = ?').run(status.status, now(), poId);
+    const setLine = db.prepare('UPDATE purchase_order_lines SET bc_status = ?, bc_po_no = ?, bc_reason = ? WHERE id = ? AND po_id = ?');
+    for (const l of status.lines ?? []) setLine.run(l.status, l.poNo ?? null, l.reason ?? null, Number(l.externalId.split(':').pop()), poId);
+  }
+
+  /** Order Status: re-reads POs that BC hasn't finished (approval, receipt), at most every 5 seconds each. */
+  async function pollPurchaseOrders() {
+    const open = db.prepare(
+      `SELECT id FROM purchase_orders WHERE bc_status = 'sent' AND COALESCE(bc_state, '') NOT IN ('Received', 'Rejected')
+       AND (bc_synced_at IS NULL OR bc_synced_at <= ?) ORDER BY bc_synced_at LIMIT 10`,
+    ).all(new Date(Date.now() - 5000).toISOString());
+    for (const po of open) {
+      try {
+        applyPurchaseStatus(po.id, await bc('GET', `/purchase/orderItemRequests/${encodeURIComponent(po.id)}`));
+      } catch (e) {
+        if (!(e instanceof BcError)) console.error(e);
+      }
+    }
+  }
+
   function start() {
     bootstrap();
     const loop = () => dispatch().catch(console.error).finally(() => setTimeout(loop, DISPATCH_MS));
     loop();
+    const purchasing = () => sendPurchaseOrders().then(pollPurchaseOrders).catch(console.error).finally(() => setTimeout(purchasing, 2000));
+    purchasing();
     setInterval(() => syncCatalog().catch(() => {}), CATALOG_SYNC_MS);
   }
 

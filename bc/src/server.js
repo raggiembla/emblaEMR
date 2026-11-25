@@ -204,7 +204,11 @@ app.get('/cliniccommercial/items', route((req) => {
             i.reorder_point AS reorderPoint, i.reorder_qty AS reorderQty,
             COALESCE((SELECT SUM(qty) FROM purchase_orders WHERE item_no = i.no AND status = 'Open'), 0) AS onOrder
      FROM items i ORDER BY i.no`,
-  ).all();
+  ).all().map((i) => {
+    // Purchasing fields (UC-05): vendor, its phone, manufacturer and the purchase cost.
+    const v = vendorOf({ order_type: i.orderType });
+    return { ...i, vendor: v.name, vendorPhone: v.phone, manufacturer: v.manufacturer, unitCost: unitCostOf({ unit_price: i.unitPrice }) };
+  });
   const { sourceType } = req.query;
   if (!sourceType) return items;
   const codes = db.prepare("SELECT external_value, local_value FROM mapping_setup WHERE source_type = ? AND kind = 'article'").all(sourceType);
@@ -416,7 +420,14 @@ app.get('/setup/integrationExceptions', route((req) =>
 // purchase suggestion (like BC's Requisition Worksheet), a suggestion becomes a purchase order, and receiving the
 // order puts the items on stock (PO Receipt). Vendors are generic placeholders; real vendors come from Profisee.
 
-const vendorFor = (item) => (item.order_type === 'prosthesis' ? 'Prosthetics supplier' : 'Orthotics supplier');
+// Made-up vendors per kind of device (real ones come from Profisee). Purchase cost is 55% of the sales price.
+const VENDORS = {
+  prosthesis: { name: 'Northwind Prosthetics', phone: '(617) 555-0110', manufacturer: 'Northwind Prosthetics' },
+  orthosis: { name: 'Contoso Orthotics', phone: '(508) 555-0120', manufacturer: 'Contoso Orthotics' },
+};
+const vendorOf = (item) => VENDORS[item.order_type] ?? VENDORS.orthosis;
+const vendorFor = (item) => vendorOf(item).name;
+const unitCostOf = (item) => round(item.unit_price * 0.55);
 
 const poJson = (p) => ({
   no: p.no, itemNo: p.item_no, description: p.description, location: p.location, quantity: p.qty, vendor: p.vendor,
@@ -444,17 +455,119 @@ function suggestions() {
     });
 }
 
-function createPo(itemNo, quantity, location, source) {
+function createPo(itemNo, quantity, location, source, { unitCost = null, jobNo = null } = {}) {
   const item = db.prepare('SELECT * FROM items WHERE no = ?').get(itemNo ?? '');
   if (!item) throw new HttpError(400, `Item ${itemNo} does not exist`);
   if (!Number.isInteger(quantity) || quantity < 1) throw new HttpError(400, 'quantity must be a positive integer');
   const no = nextNo('purchase_orders', 'PO-');
   db.prepare(
-    `INSERT INTO purchase_orders (no, item_no, location, qty, vendor, status, source, created_at)
-     VALUES (?, ?, ?, ?, ?, 'Open', ?, ?)`,
-  ).run(no, item.no, location, quantity, vendorFor(item), source, now());
+    `INSERT INTO purchase_orders (no, item_no, location, qty, vendor, status, source, created_at, unit_cost, job_no)
+     VALUES (?, ?, ?, ?, ?, 'Open', ?, ?, ?, ?)`,
+  ).run(no, item.no, location, quantity, vendorFor(item), source, now(), unitCost, jobNo);
   return no;
 }
+
+// ---- Purchasing API: Order Item Request and Order Status (UC-05) ----
+// The EMR's purchase order goes straight to BC through the gateway: no purchasing web app in between. BC stages the
+// lines, validates each one (rules live in BC), turns valid lines into purchase orders and parks the rest for
+// approval by Procurement. The EMR reads the status back (Order Status).
+
+const MAX_COST_FACTOR = 1.2; // a price more than 20% above the agreed purchase cost needs approval
+
+/** Checks one staged line. Returns null if valid, else the reason it needs approval. */
+function lineProblem(line) {
+  const item = db.prepare('SELECT * FROM items WHERE no = ?').get(line.itemNo ?? '');
+  if (!item) return `Item ${line.itemNo} is not in BC (item creation via Profisee needed)`;
+  if (!Number.isInteger(line.quantity) || line.quantity < 1) return 'Quantity must be a positive whole number';
+  if (line.quantity > 20) return `Quantity ${line.quantity} is above the clinic limit of 20`;
+  const agreed = unitCostOf(item);
+  if (Number(line.unitCost) > agreed * MAX_COST_FACTOR) {
+    return `Price ${round(line.unitCost)} is more than 20% above the agreed cost ${agreed}`;
+  }
+  return null;
+}
+
+function requestStatus(externalId) {
+  const req = db.prepare('SELECT * FROM order_item_requests WHERE external_id = ?').get(externalId);
+  if (!req) throw new HttpError(404, `No order item request ${externalId}`);
+  const lines = db.prepare(
+    `SELECT l.*, p.status AS po_status, p.received_at, i.description FROM order_item_request_lines l
+     LEFT JOIN purchase_orders p ON p.no = l.po_no LEFT JOIN items i ON i.no = l.item_no
+     WHERE l.request_id = ? ORDER BY l.id`,
+  ).all(externalId).map((l) => ({
+    externalId: l.external_id, itemNo: l.item_no, description: l.description, quantity: l.qty, unitCost: l.unit_cost, jobNo: l.job_no,
+    // Line status as the EMR sees it: Received once BC has received the PO.
+    status: l.po_status === 'Received' ? 'Received' : l.status, reason: l.reason, poNo: l.po_no, receivedAt: l.received_at,
+  }));
+  const st = lines.map((l) => l.status);
+  const overall = st.every((s) => s === 'Received') ? 'Received'
+    : st.some((s) => s === 'Pending Approval') ? 'Pending Approval'
+      : st.every((s) => s === 'Rejected') ? 'Rejected'
+        : st.some((s) => s === 'Received') ? 'Partially Received' : 'Ordered';
+  return { externalId, sourceType: req.source_type, location: req.location, reference: req.reference, status: overall, lines };
+}
+
+// Order Item Request API. Idempotent by the request's externalId.
+app.post('/purchase/orderItemRequests', route((req, res) => {
+  const { externalId, sourceType, externalClinicCode, reference, lines } = req.body ?? {};
+  if (!externalId) throw new HttpError(400, 'externalId is required');
+  if (db.prepare('SELECT 1 FROM order_item_requests WHERE external_id = ?').get(externalId)) {
+    res.set('x-idempotent-replay', 'true');
+    return requestStatus(externalId);
+  }
+  if (!sourceType || !externalClinicCode) throw new HttpError(400, 'sourceType and externalClinicCode are required');
+  if (!Array.isArray(lines) || !lines.length) throw new HttpError(400, 'At least one line is required');
+  const location = resolve(sourceType, 'clinic', externalClinicCode, req.path);
+  return transaction(() => {
+    const ts = now();
+    db.prepare('INSERT INTO order_item_requests (external_id, source_type, clinic_code, location, reference, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(externalId, sourceType, externalClinicCode, location, reference ?? null, ts);
+    for (const line of lines) {
+      if (!line.externalId) throw new HttpError(400, 'Every line needs an externalId');
+      const problem = lineProblem(line);
+      const poNo = problem ? null : createPo(line.itemNo, line.quantity, location, `${sourceType} ${reference ?? externalId}`,
+        { unitCost: round(line.unitCost), jobNo: line.jobNo ?? null });
+      db.prepare(
+        `INSERT INTO order_item_request_lines (request_id, external_id, item_no, qty, unit_cost, job_no, status, reason, po_no, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(externalId, line.externalId, String(line.itemNo ?? ''), Number(line.quantity) || 0, round(Number(line.unitCost) || 0),
+        line.jobNo ?? null, problem ? 'Pending Approval' : 'Ordered', problem, poNo, ts);
+    }
+    return requestStatus(externalId);
+  });
+}));
+
+// Order Status API.
+app.get('/purchase/orderItemRequests/:externalId', route((req) => requestStatus(req.params.externalId)));
+
+// BC page (Procurement): lines waiting for approval, approve (creates the PO) or reject.
+app.get('/purchasing/approvals', route(() =>
+  db.prepare(
+    `SELECT l.id, l.external_id AS externalId, l.request_id AS requestId, r.reference, r.source_type AS sourceType, r.location,
+            l.item_no AS itemNo, i.description, l.qty AS quantity, l.unit_cost AS unitCost, l.reason, l.status, l.job_no AS jobNo,
+            l.po_no AS poNo, l.created_at AS createdAt, l.decided_at AS decidedAt
+     FROM order_item_request_lines l JOIN order_item_requests r ON r.external_id = l.request_id
+     LEFT JOIN items i ON i.no = l.item_no
+     ORDER BY l.status = 'Pending Approval' DESC, l.id DESC LIMIT 200`,
+  ).all()));
+
+app.post('/purchasing/approvals/:id/:decision', route((req) => {
+  const line = db.prepare('SELECT l.*, r.location, r.source_type, r.reference FROM order_item_request_lines l JOIN order_item_requests r ON r.external_id = l.request_id WHERE l.id = ?').get(req.params.id);
+  if (!line) throw new HttpError(404, 'Line not found');
+  if (line.status !== 'Pending Approval') throw new HttpError(409, `Line is already ${line.status}`);
+  if (!['approve', 'reject'].includes(req.params.decision)) throw new HttpError(400, 'Decision must be approve or reject');
+  return transaction(() => {
+    if (req.params.decision === 'reject') {
+      db.prepare("UPDATE order_item_request_lines SET status = 'Rejected', decided_at = ? WHERE id = ?").run(now(), line.id);
+      return { id: line.id, status: 'Rejected' };
+    }
+    // Approving accepts the price and quantity; the item must exist.
+    const poNo = createPo(line.item_no, line.qty, line.location, `${line.source_type} ${line.reference ?? line.request_id} (approved)`,
+      { unitCost: line.unit_cost, jobNo: line.job_no });
+    db.prepare("UPDATE order_item_request_lines SET status = 'Ordered', po_no = ?, decided_at = ? WHERE id = ?").run(poNo, now(), line.id);
+    return { id: line.id, status: 'Ordered', poNo };
+  });
+}));
 
 const getPo = (no) => db.prepare(
   'SELECT p.*, i.description, i.unit_price FROM purchase_orders p JOIN items i ON i.no = p.item_no WHERE p.no = ?',

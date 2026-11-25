@@ -176,6 +176,67 @@ input, select { font: inherit; padding: 0.45rem 0.65rem; border: 1px solid var(-
   display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%;
   background: #e8edf5; color: var(--brand); font-size: 0.75rem; font-weight: 700;
 }
+/* UC-05 Purchasing (Nymbl mock-up) */
+.po-panel { background: var(--panel); border: 1px solid #3d8bd4; border-radius: 6px; margin-bottom: 1rem; }
+.po-panel-head { background: #3d8bd4; color: #fff; padding: 0.7rem 1rem; font-size: 1.05rem; }
+.po-panel > *:not(.po-panel-head) { margin-left: 1rem; margin-right: 1rem; }
+.po-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.75rem 1rem; margin-top: 1rem; }
+.po-grid label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.85rem; color: var(--muted); font-weight: 600; position: relative; }
+.po-grid input, .po-grid select, .po-grid textarea { padding: 0.45rem 0.6rem; border: 1px solid var(--line); border-radius: 4px; font: inherit; font-weight: 400; color: var(--text, #1f2937); }
+.po-grid input[readonly] { background: #eef0f3; }
+.po-grid .span2 { grid-column: span 2; } .po-grid .span3 { grid-column: span 3; } .po-grid .span4 { grid-column: span 4; } .po-grid .span6 { grid-column: span 6; }
+.po-head { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.po-inline { display: flex; gap: 0.4rem; align-items: center; }
+.po-inline select { flex: 1; }
+.po-invoices { margin-top: 1rem; }
+.po-invoices-title { font-weight: 700; font-size: 0.85rem; border-bottom: 2px solid #3d8bd4; padding-bottom: 0.2rem; margin-bottom: 0.4rem; }
+.po-singles { display: flex; gap: 2rem; flex-wrap: wrap; margin-top: 0.75rem; font-size: 0.9rem; }
+.po-singles label { display: flex; gap: 0.4rem; align-items: center; }
+.po-line { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 0.5rem; }
+.po-line-no { font-weight: 700; color: var(--brand); font-size: 0.85rem; }
+.po-line-top { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.po-line-body { display: grid; grid-template-columns: 1fr 280px; gap: 1.5rem; }
+.po-line-fields { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.po-check { flex-direction: row !important; align-items: center; gap: 0.4rem !important; padding-top: 1.4rem; }
+.po-picker { position: relative; display: flex; flex-direction: column; }
+.po-picker input { width: 100%; box-sizing: border-box; }
+.po-picker .picker { position: absolute; left: 0; right: 0; z-index: 10; background: var(--panel); }
+.po-prices { display: flex; flex-direction: column; gap: 0.35rem; margin-top: 1rem; }
+.po-price { display: grid; grid-template-columns: 1fr 140px; align-items: center; font-size: 0.85rem; color: var(--muted); font-weight: 600; }
+.po-price.strong { color: var(--text, #1f2937); font-weight: 700; }
+.po-money { display: flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.po-money i { font-style: normal; background: #eef0f3; padding: 0.3rem 0.5rem; color: var(--muted); }
+.po-money input { border: 0; width: 100%; text-align: right; padding: 0.3rem 0.5rem; font: inherit; }
+.po-money input[readonly] { background: #eef0f3; }
+.po-required { border-color: #e25c5c !important; box-shadow: inset 0 0 0 1px #e25c5c; }
+.po-error { color: #e25c5c; font-size: 0.8rem; font-weight: 400; }
+.po-warn { color: #8a5a00; background: #fff4d6; border-radius: 4px; padding: 0.35rem 0.5rem; font-size: 0.8rem; }
+.po-line-actions { display: flex; justify-content: flex-end; margin: 0.5rem 0; }
+.btn-delete { background: #d9534f; color: #fff; border: 0; }
+.btn-save { background: #3aa655; color: #fff; border: 0; padding: 0.5rem 1.2rem; }
+.po-add { display: flex; justify-content: center; padding: 1rem 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin-top: 1rem; }
+.po-ship { padding-bottom: 1rem; border-bottom: 1px solid var(--line); }
+.po-bottom { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 1.5rem; padding: 1rem 0; }
+.po-notes { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; color: var(--muted); font-weight: 600; }
+.po-notes textarea { border: 1px solid var(--line); border-radius: 4px; font: inherit; padding: 0.5rem; }
+.po-totals { display: flex; flex-direction: column; gap: 0.35rem; }
+.po-totals h3 { margin: 0 0 0.4rem; font-size: 1rem; text-transform: uppercase; color: var(--muted); }
+@media (max-width: 1100px) {
+  .po-grid, .po-line-fields, .po-line-top { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .po-grid .span3, .po-grid .span4, .po-grid .span6 { grid-column: span 2; }
+  .po-line-body, .po-bottom { grid-template-columns: 1fr; }
+}
+.po-badge { display: inline-block; border-radius: 6px; padding: 0.15rem 0.5rem; font-size: 0.8rem; font-weight: 700; }
+.po-ordered { background: #e8f0fe; color: #1a4fa0; }
+.po-approval { background: #fff4d6; color: #7a5300; }
+.po-received { background: #e7f6ec; color: #1e6b34; }
+.po-failed { background: #fdecea; color: #b42318; }
+.po-pending, .po-muted { background: #eef0f3; color: var(--muted); }
+.po-bc-banner { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; margin-top: 0.75rem; font-weight: 600; }
+.po-facts { margin-top: 0.75rem; }
+.po-reason { color: #7a5300; margin-top: 0.2rem; }
+.po-lines { margin-top: 1rem; }
+.po-totals-view { margin: 0; }
 /* Nymbl mock-up: Billing → Claims */
 .claim-filters { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.75rem 1rem; align-items: end; border: 1px solid #3d8bd4; margin-bottom: 1rem; }
 .claim-filters label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.85rem; color: var(--muted); font-weight: 600; }

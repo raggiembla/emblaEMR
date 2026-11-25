@@ -125,10 +125,51 @@ export function migrate(db) {
   if (!columns.includes('inventory')) db.exec('ALTER TABLE catalog_items ADD COLUMN inventory INTEGER');
   if (!columns.includes('tracking')) db.exec('ALTER TABLE catalog_items ADD COLUMN tracking TEXT');
 
+  // UC-05 purchasing fields on the BC item list.
+  for (const col of ['vendor TEXT', 'vendor_phone TEXT', 'manufacturer TEXT', 'unit_cost REAL']) {
+    if (!columns.includes(col.split(' ')[0])) db.exec(`ALTER TABLE catalog_items ADD COLUMN ${col}`);
+  }
+
   migratePatientDetails(db);
   migrateLmn(db);
+  migratePurchasing(db);
   migrateAppointments(db);
   migrateClaims(db);
+}
+
+// UC-05 Purchase order (Nymbl's Purchasing → New Purchase Order, 25.11.2026). The clinic creates the purchase order in
+// the EMR; its lines go straight to BC's Order Item Request API (no purchasing web app). BC validates each line, turns
+// valid ones into purchase orders and parks the rest for approval; the EMR reads the status back (Order Status API).
+export const PO_MANUAL_STATUSES = ['open', 'on_hold', 'cancelled'];
+export const PO_LINE_TYPES = ['Patient', 'Stock', 'Supplies'];
+
+function migratePurchasing(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS purchase_orders (
+      id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, po_no TEXT NOT NULL UNIQUE, reference TEXT,
+      date_ordered TEXT, date_expected TEXT, manual_status TEXT NOT NULL,
+      delivery_location TEXT, attn TEXT, street TEXT, city TEXT, state TEXT, zip TEXT, country TEXT, notes TEXT,
+      discount REAL NOT NULL DEFAULT 0, add_charges REAL NOT NULL DEFAULT 0, restocking REAL NOT NULL DEFAULT 0,
+      sales_tax REAL NOT NULL DEFAULT 0, shipping REAL NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL, created_by TEXT,
+      -- Sending to BC: pending → sent (or failed); bc_state is BC's overall Order Status.
+      bc_status TEXT NOT NULL CHECK (bc_status IN ('pending', 'sent', 'failed', 'not_sent')),
+      bc_state TEXT, bc_attempts INTEGER NOT NULL DEFAULT 0, bc_next_at TEXT, bc_error TEXT, bc_synced_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_po_tenant ON purchase_orders(tenant_id, created_at);
+    CREATE TABLE IF NOT EXISTS purchase_order_lines (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, po_id TEXT NOT NULL REFERENCES purchase_orders(id), line_no INTEGER NOT NULL,
+      patient_id TEXT, order_id TEXT, branch TEXT NOT NULL, practitioner TEXT,
+      item_no TEXT NOT NULL, description TEXT, category TEXT, unit TEXT NOT NULL,
+      list_price REAL NOT NULL, discount REAL NOT NULL DEFAULT 0, pur_price REAL NOT NULL, qty INTEGER NOT NULL,
+      patient_sale_price REAL, manufacturer TEXT, vendor TEXT, vendor_phone TEXT, serial_no TEXT, type TEXT,
+      one_time INTEGER NOT NULL DEFAULT 0, split INTEGER NOT NULL DEFAULT 0, rma TEXT,
+      additional REAL NOT NULL DEFAULT 0, sales_tax REAL NOT NULL DEFAULT 0, shipping REAL NOT NULL DEFAULT 0,
+      comments TEXT, warranty TEXT,
+      bc_status TEXT, bc_po_no TEXT, bc_reason TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_pol_po ON purchase_order_lines(po_id);
+  `);
 }
 
 // Billing → Claims (Nymbl mock-up, 25.11.2026): one claim per delivered prescription, billed to the patient's payer

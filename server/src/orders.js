@@ -120,7 +120,8 @@ export function registerOrderRoutes(app, db, integration) {
   app.get('/api/catalog', requirePermission('orders.read'), route((req) => {
     const type = req.query.type?.toString();
     return db.prepare(
-      `SELECT item_no AS itemNo, name, category, order_type AS type, hcpcs, unit_price AS unitPrice, inventory, tracking
+      `SELECT item_no AS itemNo, name, category, order_type AS type, hcpcs, unit_price AS unitPrice, inventory, tracking,
+              vendor, vendor_phone AS vendorPhone, manufacturer, unit_cost AS unitCost
        FROM catalog_items ${type ? 'WHERE order_type = ?' : ''} ORDER BY item_no`,
     ).all(...(type ? [type] : []));
   }));

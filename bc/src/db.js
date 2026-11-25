@@ -121,6 +121,24 @@ export function openDb() {
     if (!jobCols.includes(col)) db.exec(`ALTER TABLE jobs ADD COLUMN ${col} TEXT`);
   }
 
+  // UC-05 Purchase order (25.11.2026): Order Item Request staging. An EMR sends a purchase order's lines; BC validates
+  // each line: valid lines become purchase orders, the rest wait for approval in BC (Einar Freyr's target flow).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS order_item_requests (
+      external_id TEXT PRIMARY KEY, source_type TEXT NOT NULL, clinic_code TEXT NOT NULL, location TEXT NOT NULL,
+      reference TEXT, created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS order_item_request_lines (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, request_id TEXT NOT NULL REFERENCES order_item_requests(external_id),
+      external_id TEXT NOT NULL UNIQUE, item_no TEXT NOT NULL, qty INTEGER NOT NULL, unit_cost REAL NOT NULL,
+      job_no TEXT, status TEXT NOT NULL CHECK (status IN ('Ordered', 'Pending Approval', 'Rejected')),
+      reason TEXT, po_no TEXT, created_at TEXT NOT NULL, decided_at TEXT
+    );
+  `);
+  const poCols = db.prepare('PRAGMA table_info(purchase_orders)').all().map((c) => c.name);
+  if (!poCols.includes('unit_cost')) db.exec('ALTER TABLE purchase_orders ADD COLUMN unit_cost REAL');
+  if (!poCols.includes('job_no')) db.exec('ALTER TABLE purchase_orders ADD COLUMN job_no TEXT');
+
   if (!db.prepare('SELECT COUNT(*) AS n FROM mapping_setup').get().n) {
     const m = db.prepare('INSERT INTO mapping_setup VALUES (?, ?, ?, ?, ?)');
     for (const row of MAPPING) m.run(...row, new Date().toISOString());
