@@ -181,6 +181,46 @@ export function registerOrderRoutes(app, db, integration) {
     return loadOrder(id, req.user.tenantId);
   }));
 
+  // Prescription Summary (Nymbl mock-up): every case (prescription) of the clinic with what the work list needs:
+  // patient no., description, branch, status and days in it, who created it, the total, and the BC job's state.
+  app.get('/api/prescriptions', requirePermission('orders.read'), route((req, res) => {
+    audit(res, { resourceType: 'Order', action: 'search', resourceId: 'prescription-summary' });
+    const rows = db.prepare(
+      `SELECT o.*, p.FIRST AS first, p.LAST AS last, d.patient_no,
+              (SELECT actor FROM order_events e WHERE e.order_id = o.id AND e.type = 'created' ORDER BY e.id LIMIT 1) AS created_by,
+              (SELECT MAX(at) FROM order_events e WHERE e.order_id = o.id AND e.type IN ('created', 'status')) AS status_since,
+              (SELECT MAX(at) FROM order_events e WHERE e.order_id = o.id) AS last_activity,
+              (SELECT ROUND(SUM(oi.qty * oi.unit_price), 2) FROM order_items oi WHERE oi.order_id = o.id) AS total,
+              (SELECT c.name FROM order_items oi JOIN catalog_items c ON c.item_no = oi.item_no WHERE oi.order_id = o.id ORDER BY oi.id LIMIT 1) AS first_item,
+              (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.id) AS item_count,
+              (SELECT bc_no FROM bc_links l WHERE l.entity = 'order' AND l.local_id = o.id) AS job_no,
+              (SELECT COUNT(*) FROM integration_outbox m WHERE m.order_id = o.id AND m.status = 'failed') AS bc_failed,
+              (SELECT COUNT(*) FROM integration_outbox m WHERE m.order_id = o.id AND m.status = 'pending') AS bc_pending,
+              (SELECT COUNT(*) FROM integration_outbox m WHERE m.order_id = o.id) AS bc_messages,
+              EXISTS (SELECT 1 FROM order_events e WHERE e.order_id = o.id AND e.type = 'erp' AND e.note LIKE '%invoiced in Business Central%') AS bc_invoiced
+       FROM orders o
+       LEFT JOIN patients p ON p.Id = o.patient_id
+       LEFT JOIN patient_details d ON d.patient_id = o.patient_id
+       WHERE o.tenant_id = ? ORDER BY o.created_at DESC`,
+    ).all(req.user.tenantId);
+    const day = 24 * 3600 * 1000;
+    return rows.map((r) => ({
+      ...summary(r),
+      patientNo: r.patient_no ?? null,
+      description: [r.first_item, r.item_count > 1 ? `+${r.item_count - 1} more` : null, r.side].filter(Boolean).join(' · '),
+      branch: req.user.tenantName,
+      statusSince: r.status_since,
+      daysInStatus: r.status_since ? Math.floor((Date.now() - Date.parse(r.status_since)) / day) : null,
+      lastActivity: r.last_activity,
+      createdBy: r.created_by,
+      total: r.total ?? 0,
+      bc: {
+        jobNo: r.job_no,
+        state: r.bc_failed ? 'failed' : r.bc_pending ? 'pending' : r.bc_invoiced ? 'invoiced' : r.job_no ? 'open' : r.bc_messages ? 'pending' : 'none',
+      },
+    }));
+  }));
+
   app.get('/api/orders/:id', auditOrder, requirePermission('orders.read'), route((req) => loadOrder(req.params.id, req.user.tenantId)));
 
   app.post('/api/orders/:id/status', auditOrder, requirePermission('orders.write'), route((req) => {

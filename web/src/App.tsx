@@ -1,4 +1,6 @@
-import { NavLink, Route, Routes } from 'react-router';
+import { useState, type ReactNode } from 'react';
+import { NavLink, Route, Routes, useLocation } from 'react-router';
+import PrescriptionSummary from './pages/PrescriptionSummary';
 import Dashboard from './pages/Dashboard';
 import PatientList from './pages/PatientList';
 import PatientChart from './pages/PatientChart';
@@ -27,12 +29,27 @@ function Shell() {
         <div className="brand">
           embla<span>EMR</span>
         </div>
-        <nav>
-          <NavLink to="/" end>Dashboard</NavLink>
-          {can('patients.read') && <NavLink to="/patients">Patients</NavLink>}
-          {can('orders.read') && <NavLink to="/orders">Orders</NavLink>}
-          {can('integration.read') && <NavLink to="/integration">Integration</NavLink>}
-          {can('audit.read') && <NavLink to="/audit">Audit log</NavLink>}
+        {/* Menu laid out like Nymbl's (mock-up): groups that open and close, the Patients group first. */}
+        <nav className="nav-groups">
+          <NavGroup icon={ICON.patients} label="Patients" paths={['/patients', '/prescriptions']} defaultOpen>
+            {can('patients.read') && <NavLink to="/patients" end>All Patients</NavLink>}
+            {can('patients.write') && <NavLink to="/patients/new">New Patient</NavLink>}
+            {can('orders.read') && <NavLink to="/prescriptions">Prescription Summary</NavLink>}
+            <span className="nav-soon" title="Letters of Medical Necessity: not in the mock-up yet">LMN Dashboard</span>
+          </NavGroup>
+          <NavGroup icon={ICON.crm} label="CRM" paths={[]}>
+            <span className="nav-soon" title="Not in the mock-up yet">Contacts and referrals</span>
+          </NavGroup>
+          <NavGroup icon={ICON.reporting} label="Reporting" paths={['/']}>
+            <NavLink to="/" end>Dashboard</NavLink>
+          </NavGroup>
+          <NavGroup icon={ICON.productivity} label="Productivity" paths={['/orders']}>
+            {can('orders.read') && <NavLink to="/orders">Orders work list</NavLink>}
+          </NavGroup>
+          <NavGroup icon={ICON.maintenance} label="Maintenance" paths={['/integration', '/audit']}>
+            {can('integration.read') && <NavLink to="/integration">Integration (BC)</NavLink>}
+            {can('audit.read') && <NavLink to="/audit">Audit log</NavLink>}
+          </NavGroup>
         </nav>
         <UserPanel />
         <footer>Synthetic data (Synthea). No real patients.</footer>
@@ -43,12 +60,45 @@ function Shell() {
           <Route path="/patients" element={<PatientList />} />
           <Route path="/patients/new" element={<NewPatient />} />
           <Route path="/patients/:id/*" element={<PatientChart />} />
+          <Route path="/prescriptions" element={<PrescriptionSummary />} />
           <Route path="/orders" element={<Orders />} />
           <Route path="/orders/:id" element={<OrderDetail />} />
           <Route path="/integration" element={<Integration />} />
           <Route path="/audit" element={<Audit />} />
         </Routes>
       </main>
+    </div>
+  );
+}
+
+const svg = (d: string) => (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={d} />
+  </svg>
+);
+const ICON = {
+  patients: svg('M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6M22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8'),
+  crm: svg('M4 7h16v12H4zM9 7V5h6v2M4 12h16'),
+  reporting: svg('M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6'),
+  productivity: svg('M4 4h16v16H4zM8 12l3 3 5-6'),
+  maintenance: svg('M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 8.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 4.6V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 11h.1a2 2 0 1 1 0 4z'),
+};
+
+/** A menu group like Nymbl's: label, icon and chevron; opens by itself when one of its pages is shown. */
+function NavGroup({ icon, label, paths, defaultOpen = false, children }: {
+  icon: ReactNode; label: string; paths: string[]; defaultOpen?: boolean; children: ReactNode;
+}) {
+  const { pathname } = useLocation();
+  const here = paths.some((p) => (p === '/' ? pathname === '/' : pathname.startsWith(p)));
+  const [open, setOpen] = useState(defaultOpen || here);
+  return (
+    <div className={`nav-group${open ? ' open' : ''}${here ? ' here' : ''}`}>
+      <button className="nav-group-head" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <span>{label}</span>
+        <span className="nav-chevron">{open ? '▾' : '▸'}</span>
+        <span className="nav-icon">{icon}</span>
+      </button>
+      {open && <div className="nav-group-items">{children}</div>}
     </div>
   );
 }
