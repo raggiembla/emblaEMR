@@ -9,7 +9,7 @@
   },
   "billing": {
     "label": "Billing",
-    "permissions": ["patients.read", "orders.read", "billing.read", "integration.read", "integration.manage"]
+    "permissions": ["patients.read", "orders.read", "billing.read", "billing.write", "integration.read", "integration.manage"]
   },
   "admin": {
     "label": "Clinic admin",

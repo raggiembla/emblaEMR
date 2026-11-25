@@ -4,6 +4,7 @@ import PrescriptionSummary from './pages/PrescriptionSummary';
 import LmnDashboard from './pages/LmnDashboard';
 import Appointments from './pages/Appointments';
 import TopBar from './TopBar';
+import Claims from './pages/Claims';
 import Dashboard from './pages/Dashboard';
 import PatientList from './pages/PatientList';
 import PatientChart from './pages/PatientChart';
@@ -44,6 +45,14 @@ function Shell() {
             {can('patients.read') && <NavLink to="/appointments" end>Appointments</NavLink>}
             {can('patients.read') && <NavLink to="/appointments/calendar">Calendar</NavLink>}
           </NavGroup>
+          {can('billing.read') && (
+            <NavGroup icon={ICON.billing} label="Billing" paths={['/billing']}>
+              <NavLink to="/billing/claims">Claims</NavLink>
+              <span className="nav-soon" title="Not in the mock-up yet: payments are posted in Business Central">Payments</span>
+              <span className="nav-soon" title="Not in the mock-up yet">Patient Statements</span>
+              <span className="nav-soon" title="Not in the mock-up yet">Outstanding Balances</span>
+            </NavGroup>
+          )}
           <NavGroup icon={ICON.crm} label="CRM" paths={[]}>
             <span className="nav-soon" title="Not in the mock-up yet">Contacts and referrals</span>
           </NavGroup>
@@ -72,6 +81,7 @@ function Shell() {
           <Route path="/lmn" element={<LmnDashboard />} />
           <Route path="/appointments" element={<Appointments key="list" view="list" />} />
           <Route path="/appointments/calendar" element={<Appointments key="calendar" view="calendar" />} />
+          <Route path="/billing/claims" element={<Claims />} />
           <Route path="/orders" element={<Orders />} />
           <Route path="/orders/:id" element={<OrderDetail />} />
           <Route path="/integration" element={<Integration />} />
@@ -91,6 +101,7 @@ const ICON = {
   patients: svg('M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6M22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8'),
   crm: svg('M4 7h16v12H4zM9 7V5h6v2M4 12h16'),
   scheduling: svg('M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 7v5l3 2'),
+  billing: svg('M3 6h18v12H3zM3 10h18M7 15h3'),
   reporting: svg('M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6'),
   productivity: svg('M4 4h16v16H4zM8 12l3 3 5-6'),
   maintenance: svg('M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 8.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 4.6V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 11h.1a2 2 0 1 1 0 4z'),

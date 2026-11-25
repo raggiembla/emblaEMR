@@ -176,6 +176,34 @@ input, select { font: inherit; padding: 0.45rem 0.65rem; border: 1px solid var(-
   display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%;
   background: #e8edf5; color: var(--brand); font-size: 0.75rem; font-weight: 700;
 }
+/* Nymbl mock-up: Billing → Claims */
+.claim-filters { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.75rem 1rem; align-items: end; border: 1px solid #3d8bd4; margin-bottom: 1rem; }
+.claim-filters label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.85rem; color: var(--muted); font-weight: 600; }
+.claim-filters label.span2 { grid-column: span 2; }
+.claim-filters label.check { align-items: center; }
+.claim-filters input:not([type='checkbox']), .claim-filters select { padding: 0.45rem 0.6rem; border: 1px solid var(--line); border-radius: 4px; font: inherit; }
+.claim-filters input[type='checkbox'] { width: 18px; height: 18px; }
+.claim-search { grid-column: 6; display: flex; justify-content: flex-end; }
+@media (max-width: 1100px) { .claim-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .claim-search { grid-column: auto; } }
+.claim-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: flex-end; margin-bottom: 0.5rem; }
+.claim-actions button { border: 0; color: #fff; font-size: 0.85rem; padding: 0.45rem 0.8rem; border-radius: 4px; }
+.claim-actions button:disabled { opacity: 0.55; }
+.btn-green { background: #3aa655; } .btn-amber { background: #e7a54b; } .btn-teal { background: #39b3d7; }
+.btn-blue { background: #4f8fd1; } .btn-slate { background: #6a86b0; }
+.claim-status-pick { display: inline-flex; gap: 0.25rem; align-items: center; }
+.claim-status-pick select { padding: 0.35rem 0.4rem; border: 1px solid var(--line); border-radius: 4px; font: inherit; font-size: 0.85rem; }
+.page-links { display: flex; gap: 0.35rem; margin: 0.25rem 0 0.5rem; }
+.page-links .current { font-weight: 700; text-decoration: underline; }
+.claim-table thead th { background: #3d8bd4; color: #fff; white-space: normal; vertical-align: bottom; }
+.claim-table td:nth-child(3) { min-width: 260px; }
+.claim-table th:first-child, .claim-table td:first-child { width: 28px; }
+.claim-table th:nth-child(2), .claim-table td:nth-child(2) { width: 70px; }
+.claim-table td:nth-child(6) { white-space: nowrap; }
+.claim-id { font-weight: 700; color: var(--accent); font-size: 1.05rem; white-space: nowrap; }
+.followup { color: #e25c5c; margin-left: 0.3rem; font-size: 0.85rem; }
+.claim-status { font-size: 0.82rem; font-weight: 600; white-space: nowrap; }
+.claim-submitted { color: #1a4fa0; } .claim-paid { color: #1e6b34; } .claim-denied { color: #b42318; } .claim-written_off { color: var(--muted); }
+.ok-msg { color: #1e6b34; font-weight: 600; }
 /* Nymbl mock-up: Scheduling */
 .page-title { font-weight: 400; font-size: 2rem; margin: 0 0 0.75rem; }
 .page-title small { font-size: 0.85rem; font-style: italic; color: var(--muted); }

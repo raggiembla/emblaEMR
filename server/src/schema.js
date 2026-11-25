@@ -128,6 +128,61 @@ export function migrate(db) {
   migratePatientDetails(db);
   migrateLmn(db);
   migrateAppointments(db);
+  migrateClaims(db);
+}
+
+// Billing → Claims (Nymbl mock-up, 25.11.2026): one claim per delivered prescription, billed to the patient's payer
+// (or Self Pay). The claim is the EMR's work item toward the payer; the money side (job, insurer's share, invoices)
+// is in Business Central (UC-04).
+export const CLAIM_STATUSES = ['new', 'submitted', 'paid', 'denied', 'written_off'];
+
+function migrateClaims(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS claims (
+      id               INTEGER PRIMARY KEY AUTOINCREMENT,
+      tenant_id        TEXT NOT NULL,
+      order_id         TEXT NOT NULL UNIQUE REFERENCES orders(id),
+      patient_id       TEXT NOT NULL,
+      payer            TEXT NOT NULL,
+      total            REAL NOT NULL,
+      paid             REAL NOT NULL DEFAULT 0,
+      status           TEXT NOT NULL CHECK (status IN ('new', 'submitted', 'paid', 'denied', 'written_off')),
+      follow_up        INTEGER NOT NULL DEFAULT 0,
+      date_of_service  TEXT NOT NULL,
+      assigned_to      TEXT,
+      created_at       TEXT NOT NULL,
+      status_at        TEXT NOT NULL,
+      submitted_at     TEXT,
+      last_payment_at  TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_claims_tenant ON claims(tenant_id, status);
+  `);
+  // Claim numbers start at 800, like a clinic that has been billing for a while.
+  if (!db.prepare("SELECT 1 FROM sqlite_sequence WHERE name = 'claims'").get()) {
+    db.prepare("INSERT INTO sqlite_sequence (name, seq) VALUES ('claims', 799)").run();
+  }
+  // Prescriptions delivered before claims existed get their claim now, dated by their delivery.
+  const missing = db.prepare(
+    `SELECT o.id, o.tenant_id, o.patient_id,
+            (SELECT MAX(at) FROM order_events e WHERE e.order_id = o.id AND e.type = 'status' AND e.status = 'delivered') AS delivered_at,
+            (SELECT actor FROM order_events e WHERE e.order_id = o.id AND e.type = 'status' AND e.status = 'delivered' ORDER BY e.id DESC LIMIT 1) AS actor
+     FROM orders o LEFT JOIN claims c ON c.order_id = o.id
+     WHERE o.status = 'delivered' AND c.id IS NULL ORDER BY o.created_at`,
+  ).all();
+  for (const o of missing) createClaim(db, { orderId: o.id, tenantId: o.tenant_id, patientId: o.patient_id, at: o.delivered_at ?? new Date().toISOString(), user: o.actor });
+}
+
+/** A new claim for a delivered prescription. Called inside the delivery transaction (orders.js) and by the backfill. */
+export function createClaim(db, { orderId, tenantId, patientId, at, user }) {
+  if (db.prepare('SELECT 1 FROM claims WHERE order_id = ?').get(orderId)) return;
+  const payer = db.prepare(
+    `SELECT pay.NAME AS name FROM encounters e JOIN payers pay ON pay.Id = e.PAYER WHERE e.PATIENT = ? ORDER BY e.START DESC LIMIT 1`,
+  ).get(patientId)?.name;
+  const total = db.prepare('SELECT ROUND(SUM(qty * unit_price), 2) AS t FROM order_items WHERE order_id = ?').get(orderId).t ?? 0;
+  db.prepare(
+    `INSERT INTO claims (tenant_id, order_id, patient_id, payer, total, status, date_of_service, assigned_to, created_at, status_at)
+     VALUES (?, ?, ?, ?, ?, 'new', ?, ?, ?, ?)`,
+  ).run(tenantId, orderId, patientId, !payer || payer === 'NO_INSURANCE' ? 'Self Pay' : payer, total, at.slice(0, 10), user ?? null, at, at);
 }
 
 // Scheduling (Nymbl mock-up, 25.11.2026): appointments at the clinic, optionally for a prescription (case).

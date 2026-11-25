@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { CLOSED_STATUSES, ORDER_STATUSES, ORDER_TYPES } from './schema.js';
+import { CLOSED_STATUSES, ORDER_STATUSES, ORDER_TYPES, createClaim } from './schema.js';
 import { audit } from './audit.js';
 import { requirePermission } from './auth.js';
 import { cleanName } from './op.js';
@@ -244,7 +244,11 @@ export function registerOrderRoutes(app, db, integration) {
       );
       for (const [itemId, list] of serialsByItem) list.forEach((sn, i) => addSerial.run(itemId, i + 1, sn, now(), req.user.email));
       logEvent(order.id, 'status', status, note, req.user.email);
-      if (status === 'delivered') integration.orderDelivered(loadOrder(order.id, req.user.tenantId));
+      if (status === 'delivered') {
+        integration.orderDelivered(loadOrder(order.id, req.user.tenantId));
+        // Billing → Claims: the delivered prescription becomes a claim to the payer, in the same transaction.
+        createClaim(db, { orderId: order.id, tenantId: req.user.tenantId, patientId: order.patientId, at: now(), user: req.user.email });
+      }
       db.exec('COMMIT');
     } catch (e) {
       db.exec('ROLLBACK');
