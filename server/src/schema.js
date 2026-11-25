@@ -136,6 +136,62 @@ export function migrate(db) {
   migrateAppointments(db);
   migrateClaims(db);
   migrateCrm(db);
+  migrateMaintenance(db);
+}
+
+// Maintenance lists (Nymbl mock-up: Maintenance → Billing → AR Adjustments, Claim Statuses, ...), 25.11.2026.
+// One table for every list: a name, the list's own fields as JSON, active. Every change goes to the history table.
+function migrateMaintenance(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS master_data (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, list TEXT NOT NULL, name TEXT NOT NULL, fields TEXT NOT NULL,
+      active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+      UNIQUE (list, name)
+    );
+    CREATE TABLE IF NOT EXISTS master_data_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, record_id INTEGER NOT NULL, list TEXT NOT NULL, at TEXT NOT NULL,
+      actor TEXT NOT NULL, action TEXT NOT NULL, changes TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_mdh_record ON master_data_history(record_id);
+  `);
+  if (db.prepare('SELECT COUNT(*) AS n FROM master_data').get().n) return;
+  const ts = new Date().toISOString();
+  const add = db.prepare('INSERT INTO master_data (list, name, fields, active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)');
+  const hist = db.prepare("INSERT INTO master_data_history (record_id, list, at, actor, action, changes) VALUES (?, ?, ?, 'seed', 'create', ?)");
+  const seed = (list, name, fields, active = 1) => {
+    const r = add.run(list, name, JSON.stringify(fields), active, ts, ts);
+    hist.run(r.lastInsertRowid, list, ts, JSON.stringify({ name, ...fields, active: !!active }));
+  };
+  // AR adjustments: G/L account numbers are Business Central's; &b& = branch, &dt& = device type code.
+  for (const [name, operation, depositCalc, glAccount, active] of [
+    ['Billing Error', 'Subtract', false, '4910-&b&'], ['Collections', 'Subtract', false, '4920-&b&'],
+    ['Collections Recovered', 'Add', true, '4920-&b&'], ['Discount', 'Subtract', false, '4930-&b&-&dt&'],
+    ['Financial Hardship', 'Subtract', false, '4940-&b&'], ['Humanitarian', 'Subtract', false, '4945-&b&'],
+    ['Insurance Overpayment Received', 'Add', true, '2150-&b&'], ['Insurance Overpayment Returned', 'Subtract', true, '2150-&b&'],
+    ['Insurance Recoupment', 'Subtract', false, '4950-&b&'], ['Interest Received', 'Add', true, '7100-&b&'],
+    ['Patient Credit Applied', 'Subtract', false, '2160-&b&'], ['Patient Credit Issued', 'Add', false, '2160-&b&'],
+    ['Promotional Discount', 'Subtract', false, '4930-&b&-&dt&'], ['Refund', 'Subtract', true, '2170-&b&'],
+    ['Returned Checks & Fees', 'Add', false, '1250-&b&'], ['Returned Item', 'Subtract', false, '4960-&b&-&dt&'],
+    ['Small Balance Write Off', 'Subtract', false, '4970-&b&'], ['Timely Filing Write Off', 'Subtract', false, '4980-&b&', 0],
+  ]) seed('ar-adjustments', name, { operation, depositCalc, glAccount }, active ?? 1);
+  for (const [name, final, color] of [
+    ['New Claim', false, 'Blue'], ['Submitted', false, 'Blue'], ['Pending Information', false, 'Amber'], ['Appealed', false, 'Amber'],
+    ['Paid', true, 'Green'], ['Denied', true, 'Red'], ['Written Off', true, 'Grey'],
+  ]) seed('claim-statuses', name, { final, color });
+  for (const [name, group, description, action] of [
+    ['CO-45', 'CO', 'Charge exceeds fee schedule / maximum allowable', 'Adjust (contractual)'],
+    ['CO-16', 'CO', 'Claim lacks information needed for adjudication', 'Rework and resubmit'],
+    ['CO-50', 'CO', 'Not deemed a medical necessity by the payer', 'Appeal with LMN'],
+    ['CO-97', 'CO', 'Payment included in another service', 'Adjust'],
+    ['PR-1', 'PR', 'Deductible amount', 'Patient responsibility'],
+    ['PR-2', 'PR', 'Coinsurance amount', 'Patient responsibility'],
+    ['PR-3', 'PR', 'Co-payment amount', 'Patient responsibility'],
+    ['OA-23', 'OA', 'Impact of prior payer adjudication', 'Bill secondary payer'],
+  ]) seed('era-reason-codes', name, { group, description, action });
+  for (const [name, code, glSuffix] of [
+    ['Prosthetic', 'PR', 'Prosthetics'], ['Orthotic', 'OR', 'Orthotics'], ['Shoes and Inserts', 'SH', 'Footwear'],
+    ['Supplies', 'SU', 'Supplies'], ['Repairs', 'RE', 'Repairs and adjustments'],
+  ]) seed('device-types', name, { code, glSuffix });
 }
 
 // CRM → Activity Log (Nymbl mock-up, 25.11.2026): calls, emails and visits with referral sources (physicians, therapists,

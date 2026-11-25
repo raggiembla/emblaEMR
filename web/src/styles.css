@@ -195,6 +195,41 @@ input, select { font: inherit; padding: 0.45rem 0.65rem; border: 1px solid var(-
   100% { transform: translate(var(--drift), 105vh) rotate(var(--spin)); opacity: 0.9; }
 }
 @media (prefers-reduced-motion: reduce) { .confetti { display: none; } .live-banner, .live-spark { animation: none; } }
+/* Nymbl mock-up: Maintenance lists */
+.nav-sub { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.6; padding: 0.5rem 0.75rem 0.1rem; }
+.mnt-search { display: grid; grid-template-columns: 2fr 2fr 1fr; gap: 0.75rem 1.5rem; align-items: start; border: 1px solid #3aa655; margin-bottom: 1rem; }
+.mnt-search label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.85rem; color: var(--muted); font-weight: 600; }
+.mnt-search input { padding: 0.45rem 0.6rem; border: 1px solid var(--line); border-radius: 4px; font: inherit; }
+.mnt-radios { border: 0; padding: 0; margin: 0; display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; }
+.mnt-radios legend { font-size: 0.85rem; color: var(--muted); font-weight: 600; margin-bottom: 0.4rem; }
+.mnt-radios label { flex-direction: row !important; align-items: center; gap: 0.35rem !important; color: var(--ink) !important; font-weight: 400 !important; }
+.mnt-search-btn { grid-column: 3; display: flex; justify-content: flex-end; }
+.mnt-panes { display: grid; grid-template-columns: minmax(260px, 1fr) 2fr; gap: 1rem; }
+@media (max-width: 900px) { .mnt-panes, .mnt-search { grid-template-columns: 1fr; } .mnt-search-btn { grid-column: auto; } }
+.mnt-list, .mnt-detail { background: var(--panel); border: 1px solid #3d8bd4; border-radius: 4px; }
+.mnt-list-head { padding: 0.6rem 0.9rem; font-weight: 700; border-bottom: 1px solid var(--line); }
+.mnt-list ul { list-style: none; margin: 0; padding: 0; max-height: 560px; overflow-y: auto; }
+.mnt-list li button { width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; padding: 0.4rem 0.9rem; font-weight: 400; font-size: 0.9rem; }
+.mnt-list li button:hover { background: #f0f6fd; }
+.mnt-list li button.on { background: var(--accent); color: #fff; }
+.mnt-list li button.inactive { color: var(--muted); }
+.mnt-inactive { font-size: 0.75rem; }
+.mnt-empty { padding: 0.6rem 0.9rem; }
+.mnt-detail { padding: 0.75rem 1rem; }
+.mnt-buttons { display: flex; justify-content: flex-end; gap: 0.3rem; margin-bottom: 0.5rem; }
+.mnt-buttons button { border: 0; color: #fff; font-size: 0.85rem; padding: 0.4rem 0.75rem; border-radius: 4px; }
+.mnt-buttons button:disabled { opacity: 0.45; }
+.mnt-history { background: #e8735f; } .mnt-delete { background: #e8735f; } .mnt-edit { background: #5bc0de; } .mnt-new { background: #337ab7; }
+.mnt-form { display: flex; flex-direction: column; gap: 0.9rem; }
+.mnt-form label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.88rem; color: var(--muted); font-weight: 600; max-width: 420px; }
+.mnt-form label.wide { max-width: none; }
+.mnt-form input:not([type='checkbox']), .mnt-form select { padding: 0.45rem 0.6rem; border: 1px solid var(--line); border-radius: 4px; font: inherit; color: var(--ink); }
+.mnt-form input[readonly], .mnt-form select:disabled { background: #eef0f3; }
+.mnt-form .mnt-check { flex-direction: row; align-items: center; gap: 0.5rem; color: var(--ink); font-weight: 400; }
+.mnt-help { margin-top: 0.5rem; border-top: 2px solid #3d8bd4; padding-top: 0.5rem; color: var(--muted); }
+.mnt-help h3 { color: var(--ink); }
+.mnt-help p { margin: 0.2rem 0; }
+.mnt-hist h3 { margin-top: 0; }
 /* Nymbl mock-up: Reports */
 .reports-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem; }
 @media (max-width: 1000px) { .reports-grid { grid-template-columns: 1fr; } }

@@ -9,6 +9,7 @@ import Claims from './pages/Claims';
 import NewPurchaseOrder from './pages/purchasing/NewPurchaseOrder';
 import ActivityLog from './pages/ActivityLog';
 import { ReportView, ReportsIndex } from './pages/Reports';
+import Maintenance from './pages/Maintenance';
 import { PurchaseOrderList, PurchaseOrderView, Vendors } from './pages/purchasing/PurchaseOrders';
 import Dashboard from './pages/Dashboard';
 import PatientList from './pages/PatientList';
@@ -82,7 +83,18 @@ function Shell() {
           <NavGroup icon={ICON.productivity} label="Productivity" paths={['/orders']}>
             {can('orders.read') && <NavLink to="/orders">Orders work list</NavLink>}
           </NavGroup>
-          <NavGroup icon={ICON.maintenance} label="Maintenance" paths={['/integration', '/audit']}>
+          <NavGroup icon={ICON.maintenance} label="Maintenance" paths={['/integration', '/audit', '/maintenance']}>
+            {can('billing.read') && (
+              <>
+                <span className="nav-sub">Billing</span>
+                <NavLink to="/maintenance/ar-adjustments">AR Adjustments</NavLink>
+                <NavLink to="/maintenance/claim-statuses">Claim Statuses</NavLink>
+                <NavLink to="/maintenance/era-reason-codes">ERA Reason Codes</NavLink>
+                <NavLink to="/maintenance/device-types">Device Types</NavLink>
+                <span className="nav-soon" title="In the BC option, G/L accounts and periods are Business Central's">GL Accounts (BC)</span>
+                <span className="nav-sub">System</span>
+              </>
+            )}
             {can('integration.read') && <NavLink to="/integration">Integration (BC)</NavLink>}
             {can('audit.read') && <NavLink to="/audit">Audit log</NavLink>}
           </NavGroup>
@@ -106,6 +118,7 @@ function Shell() {
           <Route path="/purchasing/orders/:id" element={<PurchaseOrderView />} />
           <Route path="/purchasing/new" element={<NewPurchaseOrder />} />
           <Route path="/purchasing/vendors" element={<Vendors />} />
+          <Route path="/maintenance/:list" element={<Maintenance />} />
           <Route path="/reports" element={<ReportsIndex />} />
           <Route path="/reports/:key" element={<ReportView />} />
           <Route path="/crm/activities" element={<ActivityLog key="list" />} />

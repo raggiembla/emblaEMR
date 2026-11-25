@@ -16,6 +16,7 @@ import { registerClaimRoutes } from './claims.js';
 import { registerPurchasingRoutes } from './purchasing.js';
 import { registerCrmRoutes } from './crm.js';
 import { registerReportRoutes } from './reports.js';
+import { registerMaintenanceRoutes } from './maintenance.js';
 import { TENANTS } from '../../shared/config.js';
 import { audit, auditMiddleware } from './audit.js';
 import { authenticate, requirePermission, startJwks } from './auth.js';
@@ -248,6 +249,7 @@ registerClaimRoutes(app, db);
 registerPurchasingRoutes(app, db);
 registerCrmRoutes(app, db);
 registerReportRoutes(app, db);
+registerMaintenanceRoutes(app, db);
 integration.registerRoutes(app);
 fhir.registerAuthenticated(app);
 
