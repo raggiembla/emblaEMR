@@ -128,6 +128,25 @@ input, select { font: inherit; padding: 0.45rem 0.65rem; border: 1px solid var(-
 .bc-failed { color: #b42318; font-weight: 600; }
 .bc-invoiced { color: #2e7d32; }
 .bc-pending { color: var(--muted); }
+/* Nymbl mock-up: LMN Patient Dashboard */
+.rx-toolbar label.inline { display: flex; align-items: center; gap: 0.45rem; font-weight: 600; color: var(--muted); font-size: 0.9rem; }
+.elapsed-warn { color: #b42318; font-weight: 600; white-space: nowrap; }
+.lmn-table td:nth-child(3), .lmn-table td:nth-child(4), .lmn-table td:nth-child(5) { white-space: nowrap; }
+.lmn-status { border-radius: 6px; padding: 0.25rem 0.5rem; font-size: 0.8rem; font-weight: 700; border: 1px solid transparent; white-space: nowrap; }
+.lmn-started { background: #5f6673; color: #fff; }
+.lmn-scheduled { background: #e8f0fe; color: #1a4fa0; border-color: #b9cdf5; }
+.lmn-completed { background: #e7f6ec; color: #1e6b34; border-color: #b6e0c3; }
+.lmn-failed { background: #fdecea; color: #b42318; border-color: #f4b9b2; }
+.lmn-signed { background: #2e7d32; color: #fff; }
+.lmn-date { border: 1px solid var(--line); border-radius: 6px; padding: 0.25rem 0.4rem; font: inherit; font-size: 0.85rem; }
+.yesno { border-radius: 6px; padding: 0.2rem 0.55rem; font-size: 0.8rem; font-weight: 700; border: 0; }
+.yesno.no { background: #fdecea; color: #b42318; }
+.yesno.yes { background: #e7f6ec; color: #1e6b34; }
+.yesno:disabled { cursor: default; opacity: 1; }
+.picker { list-style: none; margin: 0.25rem 0 0; padding: 0; border: 1px solid var(--line); border-radius: 6px; max-height: 220px; overflow-y: auto; }
+.picker button { width: 100%; text-align: left; border: 0; border-radius: 0; background: var(--panel); padding: 0.4rem 0.6rem; font-weight: 400; }
+.picker button:hover { background: #f0f6fd; }
+.picked-patient { display: flex; gap: 0.75rem; align-items: center; color: var(--text, #1f2937); font-weight: 600; padding: 0.4rem 0; }
 /* UC-04 delivery panel */
 .delivery .serial-item { display: flex; flex-wrap: wrap; gap: 0.4rem 0.75rem; align-items: end; margin-bottom: 0.75rem; }
 .delivery .serial-item > b { flex-basis: 100%; }

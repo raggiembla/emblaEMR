@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { NavLink, Route, Routes, useLocation } from 'react-router';
 import PrescriptionSummary from './pages/PrescriptionSummary';
+import LmnDashboard from './pages/LmnDashboard';
 import Dashboard from './pages/Dashboard';
 import PatientList from './pages/PatientList';
 import PatientChart from './pages/PatientChart';
@@ -31,11 +32,11 @@ function Shell() {
         </div>
         {/* Menu laid out like Nymbl's (mock-up): groups that open and close, the Patients group first. */}
         <nav className="nav-groups">
-          <NavGroup icon={ICON.patients} label="Patients" paths={['/patients', '/prescriptions']} defaultOpen>
+          <NavGroup icon={ICON.patients} label="Patients" paths={['/patients', '/prescriptions', '/lmn']} defaultOpen>
             {can('patients.read') && <NavLink to="/patients" end>All Patients</NavLink>}
             {can('patients.write') && <NavLink to="/patients/new">New Patient</NavLink>}
             {can('orders.read') && <NavLink to="/prescriptions">Prescription Summary</NavLink>}
-            <span className="nav-soon" title="Letters of Medical Necessity: not in the mock-up yet">LMN Dashboard</span>
+            {can('orders.read') && <NavLink to="/lmn" title="Letters of Medical Necessity">LMN Dashboard</NavLink>}
           </NavGroup>
           <NavGroup icon={ICON.crm} label="CRM" paths={[]}>
             <span className="nav-soon" title="Not in the mock-up yet">Contacts and referrals</span>
@@ -61,6 +62,7 @@ function Shell() {
           <Route path="/patients/new" element={<NewPatient />} />
           <Route path="/patients/:id/*" element={<PatientChart />} />
           <Route path="/prescriptions" element={<PrescriptionSummary />} />
+          <Route path="/lmn" element={<LmnDashboard />} />
           <Route path="/orders" element={<Orders />} />
           <Route path="/orders/:id" element={<OrderDetail />} />
           <Route path="/integration" element={<Integration />} />

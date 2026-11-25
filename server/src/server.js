@@ -10,6 +10,7 @@ import { registerOrderRoutes } from './orders.js';
 import { createIntegration } from './integration.js';
 import { registerFhirRoutes } from './fhir.js';
 import { MARITAL, maskId, registerPatientRoutes } from './patients.js';
+import { registerLmnRoutes } from './lmn.js';
 import { TENANTS } from '../../shared/config.js';
 import { audit, auditMiddleware } from './audit.js';
 import { authenticate, requirePermission, startJwks } from './auth.js';
@@ -228,6 +229,7 @@ app.get('/api/patients/:id/billing', requirePermission('billing.read'), (req, re
 });
 
 registerOrderRoutes(app, db, integration);
+registerLmnRoutes(app, db);
 integration.registerRoutes(app);
 fhir.registerAuthenticated(app);
 

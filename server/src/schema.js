@@ -126,6 +126,63 @@ export function migrate(db) {
   if (!columns.includes('tracking')) db.exec('ALTER TABLE catalog_items ADD COLUMN tracking TEXT');
 
   migratePatientDetails(db);
+  migrateLmn(db);
+}
+
+// LMN (Letter of Medical Necessity) evaluations, Nymbl's "LMN Patient Dashboard" (mock-up, 25.11.2026): a therapist
+// evaluates the patient so the insurer accepts the prescription. Clinical documentation: never sent to BC.
+export const LMN_STATUSES = ['started', 'scheduled', 'completed', 'failed', 'signed'];
+
+function migrateLmn(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS lmn_evaluations (
+      id               INTEGER PRIMARY KEY AUTOINCREMENT,
+      tenant_id        TEXT NOT NULL,
+      patient_id       TEXT NOT NULL,
+      order_id         TEXT,
+      therapist        TEXT NOT NULL,
+      practitioner     TEXT,
+      status           TEXT NOT NULL CHECK (status IN ('started', 'scheduled', 'completed', 'failed', 'signed')),
+      appointment_date TEXT,
+      uploaded         INTEGER NOT NULL DEFAULT 0,
+      notes            TEXT,
+      created_at       TEXT NOT NULL,
+      created_by       TEXT,
+      updated_at       TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_lmn_tenant ON lmn_evaluations(tenant_id, created_at);
+  `);
+  seedLmn(db);
+}
+
+/** A few made-up evaluations for the Boston clinic, so the dashboard has something to show. Only into an empty table. */
+function seedLmn(db) {
+  if (db.prepare('SELECT COUNT(*) AS n FROM lmn_evaluations').get().n) return;
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'patients'").get()) return;
+  // Patients with prescriptions first, so evaluations link to a prescription (e.g. #109 Lucie Davis).
+  const patients = db.prepare(
+    `SELECT p.Id FROM patients p LEFT JOIN patient_details d ON d.patient_id = p.Id
+     WHERE p.TENANT = 'us-boston' AND p.DEATHDATE = ''
+     ORDER BY EXISTS (SELECT 1 FROM orders o WHERE o.patient_id = p.Id) DESC, d.patient_no LIMIT 4`,
+  ).all();
+  if (!patients.length) return;
+  const orderOf = (patientId) => db.prepare('SELECT id FROM orders WHERE patient_id = ? ORDER BY created_at LIMIT 1').get(patientId)?.id ?? null;
+  const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString();
+  const rows = [
+    [0, 'Morgan Ellis, PT', 'started', null, 0, 64],
+    [1, 'Riley Chen, PT', 'failed', daysAgo(40).slice(0, 10), 0, 45],
+    [2, 'Morgan Ellis, PT', 'scheduled', daysAgo(-5).slice(0, 10), 0, 9],
+    [3, 'Avery Brooks, OT', 'signed', daysAgo(20).slice(0, 10), 1, 28],
+  ];
+  const add = db.prepare(
+    `INSERT INTO lmn_evaluations (tenant_id, patient_id, order_id, therapist, practitioner, status, appointment_date, uploaded,
+                                  created_at, created_by, updated_at)
+     VALUES ('us-boston', ?, ?, ?, 'Dana Whitfield', ?, ?, ?, ?, 'seed', ?)`,
+  );
+  for (const [i, therapist, status, appt, uploaded, age] of rows) {
+    const p = patients[i % patients.length];
+    add.run(p.Id, orderOf(p.Id), therapist, status, appt, uploaded, daysAgo(age), daysAgo(age));
+  }
 }
 
 // UC-01/UC-02: what the New Patient Intake form and the patient list need beyond the Synthea `patients` table
