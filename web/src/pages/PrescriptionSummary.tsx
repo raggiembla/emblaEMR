@@ -169,7 +169,7 @@ export default function PrescriptionSummary() {
 
             <p className="muted small">Showing <b>{rows.length}</b> of <b>{all.length}</b> prescriptions · {money(rows.reduce((s, p) => s + p.total, 0))}</p>
             <div className="table-scroll">
-              <table className="grid">
+              <table className="grid rx-summary">
                 <thead>
                   <tr>
                     {COLUMNS.map(([key, label]) => (

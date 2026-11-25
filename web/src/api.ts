@@ -36,6 +36,8 @@ export class ApiError extends Error {
 
 export const getJson = <T>(path: string) => request<T>(path);
 
+export const deleteJson = <T>(path: string) => request<T>(path, { method: 'DELETE' });
+
 export const postJson = <T>(path: string, body: unknown) =>
   request<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 

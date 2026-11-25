@@ -135,6 +135,60 @@ export function migrate(db) {
   migratePurchasing(db);
   migrateAppointments(db);
   migrateClaims(db);
+  migrateCrm(db);
+}
+
+// CRM → Activity Log (Nymbl mock-up, 25.11.2026): calls, emails and visits with referral sources (physicians, therapists,
+// facilities), with follow-up dates. Relationship notes; nothing goes to Business Central.
+export const CRM_TYPES = ['Phone Call', 'Email', 'In Service', 'Visit', 'Lunch & Learn', 'Letter'];
+
+function migrateCrm(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS crm_activities (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id TEXT NOT NULL, type TEXT NOT NULL, activity_date TEXT NOT NULL,
+      follow_up_date TEXT, facility TEXT, physician TEXT, therapist TEXT, user_name TEXT, patient_id TEXT, note TEXT,
+      created_at TEXT NOT NULL, created_by TEXT, updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_crm_tenant ON crm_activities(tenant_id, activity_date);
+  `);
+  if (!db.prepare("SELECT 1 FROM sqlite_sequence WHERE name = 'crm_activities'").get()) {
+    db.prepare("INSERT INTO sqlite_sequence (name, seq) VALUES ('crm_activities', 99)").run();
+  }
+  seedCrm(db);
+}
+
+/** Made-up referral activities for the Boston clinic (empty table only). Names are invented. */
+function seedCrm(db) {
+  if (db.prepare('SELECT COUNT(*) AS n FROM crm_activities').get().n) return;
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'patients'").get()) return;
+  const patients = db.prepare(
+    "SELECT p.Id FROM patients p LEFT JOIN patient_details d ON d.patient_id = p.Id WHERE p.TENANT = 'us-boston' ORDER BY d.patient_no LIMIT 5",
+  ).all().map((r) => r.Id);
+  if (!patients.length) return;
+  const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  const rows = [
+    ['Phone Call', -38, -34, 'Harbor View Rehab', 'Dr. Elena Ruiz', null, 'Sam Ortega', 0, 'Left VM for copy of physician notes.'],
+    ['Email', -35, -33, 'Harbor View Rehab', 'Dr. Elena Ruiz', null, 'Sam Ortega', 0, 'Followed up on physician notes.'],
+    ['In Service', -30, -23, 'Back Bay Orthopedics', null, 'Morgan Ellis, PT', 'Dana Whitfield', null, 'In-service on microprocessor knees for the PT team.'],
+    ['Phone Call', -24, -21, 'Charles River Clinic', 'Dr. Marcus Webb', null, 'Sam Ortega', 1, 'Called and left VM.'],
+    ['Visit', -20, -6, 'Back Bay Orthopedics', 'Dr. Priya Shah', null, 'Dana Whitfield', null, 'Met the new vascular surgeon; brought brochures.'],
+    ['Phone Call', -14, -11, 'Harbor View Rehab', 'Dr. Elena Ruiz', 'Riley Chen, PT', 'Sam Ortega', 2, 'Will reschedule for a later time.'],
+    ['Lunch & Learn', -10, 20, 'Charles River Clinic', 'Dr. Marcus Webb', 'Avery Brooks, OT', 'Dana Whitfield', null, 'Lunch & learn on scoliosis bracing; 12 attended.'],
+    ['Email', -6, -3, 'Mystic Valley Hospital', 'Dr. Hannah Cole', null, 'Priya Nair', 3, 'Asked for the signed LMN for insurance.'],
+    ['Phone Call', -4, 1, 'Mystic Valley Hospital', 'Dr. Hannah Cole', null, 'Sam Ortega', 3, 'Left VM for copy of physician notes.'],
+    ['Letter', -2, 12, 'Back Bay Orthopedics', 'Dr. Priya Shah', null, 'Dana Whitfield', 4, 'Thank-you letter for the referral; progress update.'],
+    ['Phone Call', -1, 2, 'Charles River Clinic', null, 'Morgan Ellis, PT', 'Sam Ortega', null, 'Confirmed evaluation slot for next week.'],
+    ['Visit', 0, 7, 'Harbor View Rehab', 'Dr. Elena Ruiz', 'Riley Chen, PT', 'Dana Whitfield', null, 'Quarterly visit; reviewed open referrals.'],
+  ];
+  const ts = new Date().toISOString();
+  const add = db.prepare(
+    `INSERT INTO crm_activities (tenant_id, type, activity_date, follow_up_date, facility, physician, therapist, user_name, patient_id, note,
+                                 created_at, created_by, updated_at)
+     VALUES ('us-boston', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'seed', ?)`,
+  );
+  for (const [type, a, f, facility, physician, therapist, user, p, note] of rows) {
+    add.run(type, day(a), f === null ? null : day(f), facility, physician, therapist, user, p === null ? null : patients[p % patients.length], note, ts, ts);
+  }
 }
 
 // UC-05 Purchase order (Nymbl's Purchasing → New Purchase Order, 25.11.2026). The clinic creates the purchase order in

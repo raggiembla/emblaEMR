@@ -6,6 +6,7 @@ import Appointments from './pages/Appointments';
 import TopBar from './TopBar';
 import Claims from './pages/Claims';
 import NewPurchaseOrder from './pages/purchasing/NewPurchaseOrder';
+import ActivityLog from './pages/ActivityLog';
 import { PurchaseOrderList, PurchaseOrderView, Vendors } from './pages/purchasing/PurchaseOrders';
 import Dashboard from './pages/Dashboard';
 import PatientList from './pages/PatientList';
@@ -63,9 +64,12 @@ function Shell() {
               <NavLink to="/purchasing/vendors">Vendors</NavLink>
             </NavGroup>
           )}
-          <NavGroup icon={ICON.crm} label="CRM" paths={[]}>
-            <span className="nav-soon" title="Not in the mock-up yet">Contacts and referrals</span>
-          </NavGroup>
+          {can('patients.read') && (
+            <NavGroup icon={ICON.crm} label="CRM" paths={['/crm']}>
+              <NavLink to="/crm/activities">Activities</NavLink>
+              {can('patients.write') && <NavLink to="/crm/add">Add Activity</NavLink>}
+            </NavGroup>
+          )}
           <NavGroup icon={ICON.reporting} label="Reporting" paths={['/']}>
             <NavLink to="/" end>Dashboard</NavLink>
           </NavGroup>
@@ -96,6 +100,8 @@ function Shell() {
           <Route path="/purchasing/orders/:id" element={<PurchaseOrderView />} />
           <Route path="/purchasing/new" element={<NewPurchaseOrder />} />
           <Route path="/purchasing/vendors" element={<Vendors />} />
+          <Route path="/crm/activities" element={<ActivityLog key="list" />} />
+          <Route path="/crm/add" element={<ActivityLog key="add" adding />} />
           <Route path="/orders" element={<Orders />} />
           <Route path="/orders/:id" element={<OrderDetail />} />
           <Route path="/integration" element={<Integration />} />

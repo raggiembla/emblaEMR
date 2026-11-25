@@ -123,8 +123,8 @@ input, select { font: inherit; padding: 0.45rem 0.65rem; border: 1px solid var(-
 .rx-toolbar input, .rx-toolbar select { padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
 .rx-toolbar input { min-width: 220px; }
 .table-scroll { overflow-x: auto; }
-.table-scroll td:first-child { min-width: 170px; }
-.table-scroll td:nth-child(2) { min-width: 260px; }
+.rx-summary td:first-child { min-width: 170px; }
+.rx-summary td:nth-child(2) { min-width: 260px; }
 .bc-failed { color: #b42318; font-weight: 600; }
 .bc-invoiced { color: #2e7d32; }
 .bc-pending { color: var(--muted); }
@@ -176,6 +176,26 @@ input, select { font: inherit; padding: 0.45rem 0.65rem; border: 1px solid var(-
   display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%;
   background: #e8edf5; color: var(--brand); font-size: 0.75rem; font-weight: 700;
 }
+/* Nymbl mock-up: CRM Activity Log */
+.col-picker { position: relative; }
+.col-picker-menu {
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 8px; box-shadow: 0 8px 24px rgba(15, 30, 60, 0.15); padding: 0.5rem 0.75rem; display: flex; flex-direction: column; gap: 0.3rem; min-width: 200px;
+}
+.col-picker-menu label { display: flex; gap: 0.5rem; align-items: center; font-size: 0.9rem; }
+.crm-table td { vertical-align: middle; }
+.crm-table th:first-child, .crm-table td:first-child { width: 60px; }
+.crm-table td:nth-child(2) { white-space: nowrap; }
+.crm-note { min-width: 280px; }
+.crm-upper { text-transform: uppercase; }
+.crm-due { color: #b42318; font-weight: 600; }
+.icon-btn { border: 0; color: #fff; width: 34px; height: 34px; border-radius: 6px; font-size: 1rem; }
+.icon-btn.edit { background: #2b1a5e; }
+.icon-btn.delete { background: #e5484d; }
+.crm-report { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; background: #f7f9fc; border: 1px solid var(--line); border-radius: 8px; padding: 0.75rem 1rem; margin-bottom: 0.75rem; }
+.crm-report h4 { margin: 0 0 0.4rem; }
+.crm-report div > div { display: flex; justify-content: space-between; font-size: 0.88rem; padding: 0.1rem 0; }
+@media (max-width: 900px) { .crm-report { grid-template-columns: 1fr 1fr; } }
 /* UC-05 Purchasing (Nymbl mock-up) */
 .po-panel { background: var(--panel); border: 1px solid #3d8bd4; border-radius: 6px; margin-bottom: 1rem; }
 .po-panel-head { background: #3d8bd4; color: #fff; padding: 0.7rem 1rem; font-size: 1.05rem; }
