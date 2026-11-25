@@ -1,0 +1,37 @@
+# Render Blueprint: emblaEMR as one web service (Docker), with a disk for the data.
+#
+# What runs: deploy/render/start-all.mjs starts the control plane on Render's public port and the regional
+# EMR APIs, the API gateway and the simulated Business Central inside the same container. The web app is
+# served by the control plane; Business Central's own page is at /bc/.
+#
+# Use it: Render -> New -> Blueprint -> pick this repository. Render asks for SITE_PASSWORD (sync: false):
+# the shared password your coworkers type once (user name: embla). After that, the demo sign-in as usual.
+#
+# Plan and regions: each Node process needs ~70 MB. Starter (512 MB) fits the US region only
+# (HOSTED_REGIONS=us, ~340 MB). For all three regions (US, EU, AU; the data-residency story) switch to
+# plan: standard and HOSTED_REGIONS: us,eu,au.
+#
+# Data: the first start copies the demo data (deploy/render/seed) onto the disk; after that the disk keeps
+# what people do, across restarts and deploys. To start over, delete the files on the disk (Shell tab:
+# rm -rf /data/*) and restart.
+services:
+  - type: web
+    name: emblaemr
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    region: frankfurt
+    plan: starter
+    branch: main
+    autoDeploy: true
+    healthCheckPath: /api/health
+    disk:
+      name: emblaemr-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: HOSTED_REGIONS
+        value: us
+      - key: SITE_USER
+        value: embla
+      - key: SITE_PASSWORD
+        sync: false

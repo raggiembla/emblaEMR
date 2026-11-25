@@ -134,6 +134,51 @@ app.set('trust proxy', true);
 app.get('/.well-known/jwks.json', (_req, res) => res.json({ keys: [keys.jwk] }));
 app.get('/api/health', (_req, res) => res.json({ status: 'UP', system: 'control plane', regions: Object.keys(REGIONS) }));
 
+// ---- Hosted demo (Render): a shared site password in front of everything except the two routes above ----
+// Set SITE_PASSWORD (and optionally SITE_USER) to switch it on. The browser asks once (HTTP Basic); after that a
+// cookie lets the app's own calls through, since those carry the user's Bearer token in the Authorization header.
+const SITE_PASSWORD = process.env.SITE_PASSWORD;
+const SITE_USER = process.env.SITE_USER ?? 'embla';
+if (SITE_PASSWORD) {
+  const ticket = crypto.createHmac('sha256', SITE_PASSWORD).update(`site:${SITE_USER}`).digest('hex');
+  const same = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+  app.use((req, res, next) => {
+    const cookie = (req.get('cookie') ?? '').split(';').map((c) => c.trim()).find((c) => c.startsWith('emblaemr_site='));
+    if (cookie && same(cookie.slice('emblaemr_site='.length), ticket)) return next();
+    const basic = /^Basic (.+)$/i.exec(req.get('authorization') ?? '');
+    const [user, ...pw] = basic ? Buffer.from(basic[1], 'base64').toString().split(':') : [];
+    if (basic && same(user, SITE_USER) && same(pw.join(':'), SITE_PASSWORD)) {
+      res.setHeader('Set-Cookie', `emblaemr_site=${ticket}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${30 * 86400}${req.secure ? '; Secure' : ''}`);
+      return next();
+    }
+    res.set('WWW-Authenticate', 'Basic realm="emblaEMR demo (password from the person who sent you the link)", charset="UTF-8"');
+    res.status(401).send('emblaEMR demo: this site needs the shared password.');
+  });
+  console.log('Site password is on');
+}
+
+// ---- Hosted demo: Business Central's page under /bc/ on the same address (BC_CONSOLE_URL = where BC runs) ----
+const BC_CONSOLE_URL = process.env.BC_CONSOLE_URL;
+if (BC_CONSOLE_URL) {
+  app.use('/bc', express.raw({ type: '*/*', limit: '2mb' }), async (req, res) => {
+    // Exactly /bc (no slash): send the browser to /bc/ so the page's relative paths work. (Express also matches
+    // /bc/ against a '/bc' route, so this check must look at the original URL.)
+    if (req.originalUrl === '/bc') return res.redirect('/bc/');
+    try {
+      const upstream = await fetch(BC_CONSOLE_URL + req.url, {
+        method: req.method,
+        headers: { 'content-type': req.get('content-type') ?? 'application/json' },
+        body: ['GET', 'HEAD'].includes(req.method) || !Buffer.isBuffer(req.body) ? undefined : req.body,
+        signal: AbortSignal.timeout(15_000),
+      });
+      res.status(upstream.status).set('content-type', upstream.headers.get('content-type') ?? 'application/octet-stream');
+      res.send(Buffer.from(await upstream.arrayBuffer()));
+    } catch (e) {
+      res.status(502).json({ error: `Business Central is not reachable (${e.cause?.code ?? e.name})` });
+    }
+  });
+}
+
 const auth = express.Router();
 auth.use(express.json());
 

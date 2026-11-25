@@ -138,6 +138,11 @@
     </section>
   </main>
   <script type="module">
+    // Hosted (Render), this page is served under /bc/ on the same address as the EMR; locally at :4100/.
+    // Every call goes through fetch, so the prefix is added here once.
+    const BASE = location.pathname.startsWith('/bc') ? '/bc' : '';
+    const rawFetch = window.fetch.bind(window);
+    window.fetch = (url, opts) => rawFetch(typeof url === 'string' && url.startsWith('/') ? BASE + url : url, opts);
     const $ = (id) => document.getElementById(id);
     const el = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text ?? '', className: cls ?? '' });
     const time = (t) => (t ? new Date(t).toLocaleString() : '');
