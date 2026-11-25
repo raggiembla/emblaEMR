@@ -9,7 +9,8 @@ const COLORS = ['#f5a623', '#e0663a', '#10a39a', '#7b4bd0', '#1a73c9', '#3f9b5a'
 export default function LiveChange() {
   const [burst, setBurst] = useState(0);
   const [bannerAt, setBannerAt] = useState<string | null>(null);
-  const first = useRef(true);
+  // The stamp the page loaded with. Confetti only for a later, different stamp (safe with React's double effects in dev).
+  const seenStamp = useRef(LIVE.stamp);
 
   // Theme: set the CSS variables on the page, with a smooth colour transition.
   useEffect(() => {
@@ -20,7 +21,8 @@ export default function LiveChange() {
 
   // Confetti and banner time: only when the stamp changes after the page has loaded, not on first load.
   useEffect(() => {
-    if (first.current) { first.current = false; return; }
+    if (LIVE.stamp === seenStamp.current) return;
+    seenStamp.current = LIVE.stamp;
     if (!LIVE.stamp) return;
     setBurst((b) => b + 1);
     setBannerAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));

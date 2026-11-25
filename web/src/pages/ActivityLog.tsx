@@ -50,6 +50,9 @@ export default function ActivityLog({ adding = false }: { adding?: boolean }) {
   const [size, setSize] = useState(10);
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<Activity | 'new' | null>(adding ? 'new' : null);
+  // Nymbl-style filter funnel on each column heading: "contains" text per column.
+  const [colFilters, setColFilters] = useState<Partial<Record<Col, string>>>({});
+  const [openFunnel, setOpenFunnel] = useState<Col | null>(null);
   const [report, setReport] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -63,8 +66,10 @@ export default function ActivityLog({ adding = false }: { adding?: boolean }) {
       .filter((a) => !f.to || a.activityDate <= f.to)
       .filter((a) => !f.due || (a.followUpDate !== null && a.followUpDate <= today))
       .filter((a) => !q || COLS.some(([c]) => String(value(a, c)).toLowerCase().includes(q)))
+      .filter((a) => Object.entries(colFilters).every(([c, v]) => !v
+        || (c.endsWith('Date') ? pretty(String(value(a, c as Col))).toLowerCase() : String(value(a, c as Col)).toLowerCase()).includes(v.toLowerCase())))
       .sort((a, b) => { const x = value(a, sort.col), y = value(b, sort.col); return (x < y ? -1 : x > y ? 1 : 0) * (sort.desc ? -1 : 1); });
-  }, [list.data, f, search, sort]);
+  }, [list.data, f, search, sort, colFilters]);
   const pages = Math.max(1, Math.ceil(rows.length / size));
   const current = Math.min(page, pages);
   const visible = rows.slice((current - 1) * size, current * size);
@@ -168,11 +173,39 @@ export default function ActivityLog({ adding = false }: { adding?: boolean }) {
                 <thead>
                   <tr>
                     {COLS.filter(([c]) => shown.includes(c)).map(([c, label]) => (
-                      <th key={c} className="sortable" onClick={() => setSort((s) => ({ col: c, desc: s.col === c ? !s.desc : c === 'id' || c.endsWith('Date') }))}>
-                        {label}{sort.col === c ? (sort.desc ? ' ↓' : ' ↑') : ' ⇅'}
+                      <th key={c} className="crm-th">
+                        <span className="sortable" onClick={() => setSort((s) => ({ col: c, desc: s.col === c ? !s.desc : c === 'id' || c.endsWith('Date') }))}>
+                          {label}
+                        </span>
+                        {c !== 'id' && c !== 'note' && (
+                          <button type="button" className={`funnel${colFilters[c] ? ' on' : ''}`} title={`Filter ${label}`} aria-label={`Filter ${label}`}
+                            onClick={() => setOpenFunnel(openFunnel === c ? null : c)}>
+                            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 4h18l-7 8v6l-4 2v-8z" /></svg>
+                          </button>
+                        )}
+                        <span className="sortable sort-arrow" onClick={() => setSort((s) => ({ col: c, desc: s.col === c ? !s.desc : c === 'id' || c.endsWith('Date') }))}>
+                          {sort.col === c ? (sort.desc ? '↓' : '↑') : '⇅'}
+                        </span>
+                        {openFunnel === c && (
+                          <div className="funnel-pop">
+                            {c === 'type' ? (
+                              <select autoFocus value={colFilters[c] ?? ''} onChange={(e) => { setColFilters({ ...colFilters, [c]: e.target.value }); setPage(1); }}>
+                                <option value="">All</option>{options.data?.types.map((t) => <option key={t}>{t}</option>)}
+                              </select>
+                            ) : (
+                              <input autoFocus placeholder="Contains…" value={colFilters[c] ?? ''}
+                                onChange={(e) => { setColFilters({ ...colFilters, [c]: e.target.value }); setPage(1); }}
+                                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') setOpenFunnel(null); }} />
+                            )}
+                            <span className="funnel-actions">
+                              <button type="button" className="link" onClick={() => { setColFilters({ ...colFilters, [c]: '' }); setOpenFunnel(null); }}>Clear</button>
+                              <button type="button" className="link" onClick={() => setOpenFunnel(null)}>Done</button>
+                            </span>
+                          </div>
+                        )}
                       </th>
                     ))}
-                    {canEdit && <th>Actions</th>}
+                    {canEdit && <th className="crm-actions">Actions</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -191,7 +224,7 @@ export default function ActivityLog({ adding = false }: { adding?: boolean }) {
                       {shown.includes('patient') && <td>{a.patientId ? <Link to={`/patients/${a.patientId}`}>{a.patientName}</Link> : ''}</td>}
                       {shown.includes('note') && <td className="crm-note">{a.note ?? ''}</td>}
                       {canEdit && (
-                        <td className="nowrap">
+                        <td className="nowrap crm-actions">
                           <button className="icon-btn edit" title="Edit" onClick={() => setEditing(a)} aria-label={`Edit activity ${a.id}`}>✎</button>{' '}
                           <button className="icon-btn delete" title="Delete" onClick={() => void remove(a)} aria-label={`Delete activity ${a.id}`}>✕</button>
                         </td>

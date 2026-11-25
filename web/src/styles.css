@@ -206,6 +206,21 @@ input, select { font: inherit; padding: 0.45rem 0.65rem; border: 1px solid var(-
 .crm-table th:first-child, .crm-table td:first-child { width: 60px; }
 .crm-table td:nth-child(2) { white-space: nowrap; }
 .crm-note { min-width: 280px; }
+/* Column headings with Nymbl's filter funnel, and the Actions column pinned to the right. */
+.crm-th { position: relative; white-space: nowrap; }
+.crm-th .sort-arrow { margin-left: 0.2rem; color: var(--muted); }
+.funnel { border: 0; background: none; padding: 0 0.15rem; color: var(--muted); vertical-align: middle; cursor: pointer; }
+.funnel.on { color: #fff; background: var(--accent); border-radius: 4px; }
+.funnel-pop {
+  position: absolute; top: calc(100% - 4px); left: 0.5rem; z-index: 30; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 8px; box-shadow: 0 8px 24px rgba(15, 30, 60, 0.15); padding: 0.5rem; display: flex; flex-direction: column; gap: 0.4rem;
+  min-width: 190px; font-weight: 400; color: var(--ink);
+}
+.funnel-pop input, .funnel-pop select { padding: 0.35rem 0.5rem; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+.funnel-actions { display: flex; justify-content: space-between; font-size: 0.85rem; }
+.crm-table { overflow: visible; }
+.crm-table .crm-actions { position: sticky; right: 0; background: var(--panel); box-shadow: -6px 0 8px -6px rgba(0, 0, 0, 0.15); }
+.crm-table thead .crm-actions { background: #eef1f5; }
 .crm-upper { text-transform: uppercase; }
 .crm-due { color: #b42318; font-weight: 600; }
 .icon-btn { border: 0; color: #fff; width: 34px; height: 34px; border-radius: 6px; font-size: 1rem; }
