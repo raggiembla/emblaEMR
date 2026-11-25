@@ -195,6 +195,18 @@ input, select { font: inherit; padding: 0.45rem 0.65rem; border: 1px solid var(-
   100% { transform: translate(var(--drift), 105vh) rotate(var(--spin)); opacity: 0.9; }
 }
 @media (prefers-reduced-motion: reduce) { .confetti { display: none; } .live-banner, .live-spark { animation: none; } }
+/* Nymbl mock-up: Reports */
+.reports-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem; }
+@media (max-width: 1000px) { .reports-grid { grid-template-columns: 1fr; } }
+.reports-col { font-size: 1.8rem; font-weight: 400; margin: 0.5rem 0 0.5rem; color: var(--ink); }
+.reports-note { margin: 0 0 0.5rem; }
+.reports-group { margin: 0 0 1rem 0.5rem; }
+.reports-group h3 { font-size: 1.1rem; font-weight: 400; font-style: italic; text-decoration: underline; color: var(--muted); margin: 0 0 0.4rem; }
+.reports-group ul { list-style: none; margin: 0; padding-left: 0.6rem; display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.92rem; }
+.reports-na { color: var(--muted); opacity: 0.6; cursor: help; }
+.reports-tag { font-size: 0.68rem; font-weight: 700; border-radius: 4px; padding: 0.05rem 0.35rem; margin-left: 0.25rem; vertical-align: middle; }
+.reports-tag.bc { background: #e8f0fe; color: #1a4fa0; }
+.reports-tag.page { background: #eef0f3; color: var(--muted); }
 /* Nymbl mock-up: CRM Activity Log */
 .col-picker { position: relative; }
 .col-picker-menu {

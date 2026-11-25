@@ -8,6 +8,7 @@ import LiveChange from './LiveChange';
 import Claims from './pages/Claims';
 import NewPurchaseOrder from './pages/purchasing/NewPurchaseOrder';
 import ActivityLog from './pages/ActivityLog';
+import { ReportView, ReportsIndex } from './pages/Reports';
 import { PurchaseOrderList, PurchaseOrderView, Vendors } from './pages/purchasing/PurchaseOrders';
 import Dashboard from './pages/Dashboard';
 import PatientList from './pages/PatientList';
@@ -74,8 +75,9 @@ function Shell() {
               {can('patients.write') && <NavLink to="/crm/add">Add Activity</NavLink>}
             </NavGroup>
           )}
-          <NavGroup icon={ICON.reporting} label="Reporting" paths={['/']}>
+          <NavGroup icon={ICON.reporting} label="Reporting" paths={['/', '/reports']}>
             <NavLink to="/" end>Dashboard</NavLink>
+            {can('orders.read') && <NavLink to="/reports">Reports</NavLink>}
           </NavGroup>
           <NavGroup icon={ICON.productivity} label="Productivity" paths={['/orders']}>
             {can('orders.read') && <NavLink to="/orders">Orders work list</NavLink>}
@@ -104,6 +106,8 @@ function Shell() {
           <Route path="/purchasing/orders/:id" element={<PurchaseOrderView />} />
           <Route path="/purchasing/new" element={<NewPurchaseOrder />} />
           <Route path="/purchasing/vendors" element={<Vendors />} />
+          <Route path="/reports" element={<ReportsIndex />} />
+          <Route path="/reports/:key" element={<ReportView />} />
           <Route path="/crm/activities" element={<ActivityLog key="list" />} />
           <Route path="/crm/add" element={<ActivityLog key="add" adding />} />
           <Route path="/orders" element={<Orders />} />
