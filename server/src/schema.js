@@ -127,6 +127,70 @@ export function migrate(db) {
 
   migratePatientDetails(db);
   migrateLmn(db);
+  migrateAppointments(db);
+}
+
+// Scheduling (Nymbl mock-up, 25.11.2026): appointments at the clinic, optionally for a prescription (case).
+// `start` is the clinic's local time, YYYY-MM-DDTHH:MM. Stays in the EMR: nothing goes to Business Central.
+export const APPOINTMENT_TYPES = ['Evaluation', 'Casting / measurement', 'Fitting', 'Delivery', 'Follow-up', 'Adjustment'];
+export const APPOINTMENT_STATUSES = ['scheduled', 'confirmed', 'checked_in', 'completed', 'cancelled', 'no_show'];
+
+function migrateAppointments(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS appointments (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      tenant_id    TEXT NOT NULL,
+      patient_id   TEXT NOT NULL,
+      order_id     TEXT,
+      provider     TEXT NOT NULL,
+      start        TEXT NOT NULL,
+      duration_min INTEGER NOT NULL,
+      type         TEXT NOT NULL,
+      status       TEXT NOT NULL CHECK (status IN ('scheduled', 'confirmed', 'checked_in', 'completed', 'cancelled', 'no_show')),
+      notes        TEXT,
+      created_at   TEXT NOT NULL,
+      created_by   TEXT,
+      updated_at   TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_appointments_tenant ON appointments(tenant_id, start);
+  `);
+  seedAppointments(db);
+}
+
+/** Made-up appointments for the Boston clinic in the coming days, so Scheduling has something to show. Empty table only. */
+function seedAppointments(db) {
+  if (db.prepare('SELECT COUNT(*) AS n FROM appointments').get().n) return;
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'patients'").get()) return;
+  const patients = db.prepare(
+    `SELECT p.Id FROM patients p LEFT JOIN patient_details d ON d.patient_id = p.Id
+     WHERE p.TENANT = 'us-boston' AND p.DEATHDATE = ''
+     ORDER BY EXISTS (SELECT 1 FROM orders o WHERE o.patient_id = p.Id) DESC, d.patient_no LIMIT 6`,
+  ).all();
+  if (!patients.length) return;
+  const orderOf = (patientId) => db.prepare('SELECT id FROM orders WHERE patient_id = ? ORDER BY created_at DESC LIMIT 1').get(patientId)?.id ?? null;
+  const at = (days, hhmm) => {
+    const d = new Date(Date.now() + days * 86400000);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    return `${iso}T${hhmm}`;
+  };
+  const rows = [
+    [0, 0, '09:00', 60, 'Fitting', 'confirmed'],
+    [1, 0, '10:30', 30, 'Follow-up', 'scheduled'],
+    [2, 1, '13:00', 90, 'Casting / measurement', 'scheduled'],
+    [0, 2, '11:00', 45, 'Delivery', 'scheduled'],
+    [3, 3, '09:30', 60, 'Evaluation', 'scheduled'],
+    [4, 4, '14:00', 30, 'Adjustment', 'scheduled'],
+    [5, -1, '15:00', 30, 'Follow-up', 'completed'],
+  ];
+  const ts = new Date().toISOString();
+  const add = db.prepare(
+    `INSERT INTO appointments (tenant_id, patient_id, order_id, provider, start, duration_min, type, status, created_at, created_by, updated_at)
+     VALUES ('us-boston', ?, ?, 'Dana Whitfield', ?, ?, ?, ?, ?, 'seed', ?)`,
+  );
+  for (const [i, days, hhmm, minutes, type, status] of rows) {
+    const p = patients[i % patients.length];
+    add.run(p.Id, ['Fitting', 'Delivery', 'Casting / measurement'].includes(type) ? orderOf(p.Id) : null, at(days, hhmm), minutes, type, status, ts, ts);
+  }
 }
 
 // LMN (Letter of Medical Necessity) evaluations, Nymbl's "LMN Patient Dashboard" (mock-up, 25.11.2026): a therapist

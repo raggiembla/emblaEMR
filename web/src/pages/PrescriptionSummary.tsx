@@ -17,6 +17,8 @@ interface Prescription extends OrderSummary {
   daysInStatus: number | null;
   lastActivity: string | null;
   createdBy: string | null;
+  /** Clinic-local YYYY-MM-DDTHH:MM of the delivery appointment, if one is booked (Scheduling). */
+  deliveryAt: string | null;
   total: number;
   bc: { jobNo: string | null; state: 'none' | 'pending' | 'open' | 'failed' | 'invoiced' };
 }
@@ -24,11 +26,18 @@ interface Prescription extends OrderSummary {
 const DAY = 24 * 3600 * 1000;
 const isOpen = (p: Prescription) => p.status !== 'delivered' && p.status !== 'cancelled';
 const ageDays = (iso: string | null) => (iso ? (Date.now() - Date.parse(iso)) / DAY : Infinity);
+/** Now as clinic-local YYYY-MM-DDTHH:MM, to compare with appointment times. */
+const localNow = () => {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
 
 const QUICK: { key: string; label: string; test: (p: Prescription) => boolean }[] = [
   { key: 'all', label: 'All', test: () => true },
   { key: 'new', label: 'New Rx (7 days old or less)', test: (p) => ageDays(p.createdAt) <= 7 },
   { key: 'stale', label: 'No action in 7 days', test: (p) => isOpen(p) && ageDays(p.lastActivity) > 7 },
+  { key: 'delivery', label: 'Delivery Scheduled', test: (p) => isOpen(p) && !!p.deliveryAt && p.deliveryAt >= localNow() },
+  { key: 'overdue', label: 'Delivery Overdue', test: (p) => isOpen(p) && !!p.deliveryAt && p.deliveryAt < localNow() },
   { key: 'fabrication', label: 'In fabrication', test: (p) => p.status === 'fabrication' },
   { key: 'ready', label: 'Ready to deliver (fitting)', test: (p) => p.status === 'fitting' },
   { key: 'uninvoiced', label: 'Delivered, not yet invoiced in BC', test: (p) => p.status === 'delivered' && p.bc.jobNo !== null && p.bc.state !== 'invoiced' },

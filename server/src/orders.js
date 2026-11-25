@@ -197,7 +197,9 @@ export function registerOrderRoutes(app, db, integration) {
               (SELECT COUNT(*) FROM integration_outbox m WHERE m.order_id = o.id AND m.status = 'failed') AS bc_failed,
               (SELECT COUNT(*) FROM integration_outbox m WHERE m.order_id = o.id AND m.status = 'pending') AS bc_pending,
               (SELECT COUNT(*) FROM integration_outbox m WHERE m.order_id = o.id) AS bc_messages,
-              EXISTS (SELECT 1 FROM order_events e WHERE e.order_id = o.id AND e.type = 'erp' AND e.note LIKE '%invoiced in Business Central%') AS bc_invoiced
+              EXISTS (SELECT 1 FROM order_events e WHERE e.order_id = o.id AND e.type = 'erp' AND e.note LIKE '%invoiced in Business Central%') AS bc_invoiced,
+              (SELECT MIN(a.start) FROM appointments a WHERE a.order_id = o.id AND a.type = 'Delivery'
+                 AND a.status NOT IN ('cancelled', 'no_show')) AS delivery_at
        FROM orders o
        LEFT JOIN patients p ON p.Id = o.patient_id
        LEFT JOIN patient_details d ON d.patient_id = o.patient_id
@@ -213,6 +215,7 @@ export function registerOrderRoutes(app, db, integration) {
       daysInStatus: r.status_since ? Math.floor((Date.now() - Date.parse(r.status_since)) / day) : null,
       lastActivity: r.last_activity,
       createdBy: r.created_by,
+      deliveryAt: r.delivery_at ?? null,
       total: r.total ?? 0,
       bc: {
         jobNo: r.job_no,
