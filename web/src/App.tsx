@@ -3,6 +3,7 @@ import { NavLink, Route, Routes, useLocation } from 'react-router';
 import PrescriptionSummary from './pages/PrescriptionSummary';
 import LmnDashboard from './pages/LmnDashboard';
 import Appointments from './pages/Appointments';
+import TopBar from './TopBar';
 import Dashboard from './pages/Dashboard';
 import PatientList from './pages/PatientList';
 import PatientChart from './pages/PatientChart';
@@ -61,6 +62,7 @@ function Shell() {
         <footer>Synthetic data (Synthea). No real patients.</footer>
       </aside>
       <main className="main">
+        <TopBar />
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/patients" element={<PatientList />} />

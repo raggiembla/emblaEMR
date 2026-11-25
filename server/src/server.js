@@ -114,14 +114,22 @@ app.get('/api/patients', requirePermission('patients.read'), (req, res) => {
   const q = (req.query.q ?? '').toString().trim();
   const status = (req.query.status ?? 'active').toString();
   const practitioner = (req.query.practitioner ?? '').toString();
-  audit(res, { resourceType: 'Patient', action: 'search', resourceId: q ? `q=${q}` : null });
   const search = `%${q}%`;
   const digits = q.replace(/\D/g, '');
+  // Top search bar (Nymbl mock-up): also a date of birth (MMDDYYYY, MM/DD/YYYY or YYYY-MM-DD) or a full SSN.
+  const mdy = q.match(/^(\d{2})[/-]?(\d{2})[/-]?(\d{4})$/);
+  const dob = mdy ? `${mdy[3]}-${mdy[1]}-${mdy[2]}` : /^\d{4}-\d{2}-\d{2}$/.test(q) ? q : '';
+  const ssn = /^\d{3}-?\d{2}-?\d{4}$/.test(q) ? digits : '';
+  // An SSN never goes into the audit log in clear: only that an SSN search happened.
+  audit(res, { resourceType: 'Patient', action: 'search', resourceId: q ? (ssn ? 'q=[SSN]' : `q=${q}`) : null });
   const where = ['p.TENANT = ?', `(p.FIRST LIKE ? OR p.LAST LIKE ? OR (p.FIRST || ' ' || p.LAST) LIKE ? OR (p.LAST || ', ' || p.FIRST) LIKE ?
     OR p.Id LIKE ? OR CAST(d.patient_no AS TEXT) = ? OR d.preferred_name LIKE ?
+    OR (? <> '' AND p.BIRTHDATE = ?)
+    OR (? <> '' AND replace(p.SSN, '-', '') = ?)
     OR (? <> '' AND (replace(replace(replace(replace(d.phone_cell, '-', ''), ' ', ''), '(', ''), ')', '') LIKE ?
                   OR replace(replace(replace(replace(d.phone_home, '-', ''), ' ', ''), '(', ''), ')', '') LIKE ?)))`];
-  const args = [req.user.tenantId, search, search, search, search, search, q, search, digits, `%${digits}%`, `%${digits}%`];
+  const args = [req.user.tenantId, search, search, search, search, search, q, search, dob, dob, ssn, ssn,
+    digits, `%${digits}%`, `%${digits}%`];
   if (status !== 'all') {
     where.push("COALESCE(d.status, CASE WHEN p.DEATHDATE <> '' THEN 'inactive' ELSE 'active' END) = ?");
     args.push(status);

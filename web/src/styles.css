@@ -147,6 +147,35 @@ input, select { font: inherit; padding: 0.45rem 0.65rem; border: 1px solid var(-
 .picker button { width: 100%; text-align: left; border: 0; border-radius: 0; background: var(--panel); padding: 0.4rem 0.6rem; font-weight: 400; }
 .picker button:hover { background: #f0f6fd; }
 .picked-patient { display: flex; gap: 0.75rem; align-items: center; color: var(--text, #1f2937); font-weight: 600; padding: 0.4rem 0; }
+/* Nymbl mock-up: top search bar */
+.topbar {
+  display: flex; align-items: center; gap: 1rem; margin: -1.5rem -2rem 1.5rem; padding: 0.6rem 2rem;
+  background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 20;
+}
+.topsearch { position: relative; width: min(560px, 100%); }
+.topsearch-icon { position: absolute; left: 0.7rem; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 1.1rem; }
+.topsearch input {
+  width: 100%; box-sizing: border-box; padding: 0.55rem 0.75rem 0.55rem 2.1rem; border: 0; border-bottom: 1px solid var(--line);
+  font: inherit; background: transparent;
+}
+.topsearch input:focus { outline: none; border-bottom-color: var(--brand); }
+.topsearch-list {
+  position: absolute; top: calc(100% + 4px); left: 0; right: 0; list-style: none; margin: 0; padding: 0.25rem 0;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(15, 30, 60, 0.15); z-index: 30;
+}
+.topsearch-list button {
+  display: flex; flex-direction: column; gap: 0.1rem; width: 100%; text-align: left; border: 0; border-radius: 0;
+  background: none; padding: 0.45rem 0.9rem; font-weight: 400;
+}
+.topsearch-list button.active { background: #f0f6fd; }
+.topsearch-list .topsearch-all { color: var(--accent); border-top: 1px solid var(--line); }
+.topsearch-empty { padding: 0.5rem 0.9rem; }
+.topbar-bell { color: var(--muted); font-size: 1.1rem; }
+.topbar-user { display: flex; align-items: center; gap: 0.5rem; font-weight: 600; font-size: 0.9rem; white-space: nowrap; }
+.topbar-avatar {
+  display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%;
+  background: #e8edf5; color: var(--brand); font-size: 0.75rem; font-weight: 700;
+}
 /* Nymbl mock-up: Scheduling */
 .page-title { font-weight: 400; font-size: 2rem; margin: 0 0 0.75rem; }
 .page-title small { font-size: 0.85rem; font-style: italic; color: var(--muted); }
