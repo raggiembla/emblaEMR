@@ -176,6 +176,25 @@ input, select { font: inherit; padding: 0.45rem 0.65rem; border: 1px solid var(-
   display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%;
   background: #e8edf5; color: var(--brand); font-size: 0.75rem; font-weight: 700;
 }
+/* Live change (demo): theme fade, banner, confetti */
+.live-transition, .live-transition * { transition: background-color 0.8s ease, color 0.8s ease, border-color 0.8s ease; }
+.live-banner {
+  position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 1000;
+  background: linear-gradient(90deg, var(--brand), var(--accent)); color: #fff; padding: 0.7rem 1.4rem; border-radius: 999px;
+  font-weight: 700; font-size: 1rem; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25); white-space: nowrap; max-width: calc(100vw - 32px);
+  overflow: hidden; text-overflow: ellipsis; animation: live-drop 0.7s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.live-spark { display: inline-block; animation: live-spin 2s linear infinite; }
+.live-time { font-weight: 400; opacity: 0.85; font-size: 0.85rem; }
+@keyframes live-drop { from { transform: translate(-50%, -120px) scale(0.8); opacity: 0; } to { transform: translate(-50%, 0) scale(1); opacity: 1; } }
+@keyframes live-spin { to { transform: rotate(360deg); } }
+.confetti { position: fixed; inset: 0; pointer-events: none; z-index: 999; overflow: hidden; }
+.confetti span { position: absolute; top: -20px; animation-name: live-fall; animation-timing-function: cubic-bezier(0.3, 0.6, 0.5, 1); animation-fill-mode: forwards; }
+@keyframes live-fall {
+  0% { transform: translate(0, 0) rotate(0); opacity: 1; }
+  100% { transform: translate(var(--drift), 105vh) rotate(var(--spin)); opacity: 0.9; }
+}
+@media (prefers-reduced-motion: reduce) { .confetti { display: none; } .live-banner, .live-spark { animation: none; } }
 /* Nymbl mock-up: CRM Activity Log */
 .col-picker { position: relative; }
 .col-picker-menu {

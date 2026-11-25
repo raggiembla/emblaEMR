@@ -4,6 +4,7 @@ import PrescriptionSummary from './pages/PrescriptionSummary';
 import LmnDashboard from './pages/LmnDashboard';
 import Appointments from './pages/Appointments';
 import TopBar from './TopBar';
+import LiveChange from './LiveChange';
 import Claims from './pages/Claims';
 import NewPurchaseOrder from './pages/purchasing/NewPurchaseOrder';
 import ActivityLog from './pages/ActivityLog';
@@ -22,9 +23,12 @@ import { REGION_LABEL } from './format';
 
 export default function App() {
   return (
-    <SessionProvider signIn={(onSignIn) => <Login onSignIn={onSignIn} />}>
-      <Shell />
-    </SessionProvider>
+    <>
+      <LiveChange />
+      <SessionProvider signIn={(onSignIn) => <Login onSignIn={onSignIn} />}>
+        <Shell />
+      </SessionProvider>
+    </>
   );
 }
 
