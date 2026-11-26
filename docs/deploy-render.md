@@ -3,6 +3,9 @@
 One Render web service runs the whole system: `deploy/render/start-all.mjs` starts the control plane on the public
 port and the regional EMR API(s), the API gateway and the simulated Business Central inside the same container.
 
+**Live:** https://emblaemr.onrender.com (since 26.11.2026, Starter plan, US region only), deployed from
+`github.com/raggiembla/emblaEMR` (`main`).
+
 | Address | What |
 |---|---|
 | `https://<service>.onrender.com/` | emblaEMR (asks for the site password once, then the demo sign-in) |
@@ -11,13 +14,17 @@ port and the regional EMR API(s), the API gateway and the simulated Business Cen
 
 ## Set up (once)
 
-1. **GitHub:** a private repository (e.g. `faradice/emblaEMR`), and push `main` to it.
+1. **GitHub:** a repository (today `raggiembla/emblaEMR`, public for now; private is better), and push `main` to it.
 2. **Render:** New → Blueprint → pick the repository. `render.yaml` sets up the service, the 1 GB disk and the health check.
 3. Render asks for **SITE_PASSWORD**: the shared password for coworkers (user name `embla`). Pick a long one.
 4. Wait for the first deploy (a few minutes), open the address, type the site password, then sign in as a demo user
    (password `embla`).
 
-After that, every `git push` to `main` deploys again. The data on the disk is kept.
+After that, every `git push` to `main` deploys again. The data on the disk is kept. The demo switches
+(`web/src/demo.ts`, `web/src/live.ts`) also need a push online; on localhost they show at once.
+
+Lesson from the first deploy: `/app` is not writable on Render, so every service must write only under `/data`
+(BC once made `bc/data` next to its code and stopped with EACCES).
 
 ## Plan and regions
 
