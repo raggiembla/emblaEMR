@@ -12,7 +12,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { openDb } from './db.js';
+import { openDb, DB_PATH } from './db.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 4100);
@@ -20,7 +20,8 @@ const JOB_QUEUE_MS = Number(process.env.BC_JOB_QUEUE_MS ?? 15000);
 // BC's own subscription key, used when it calls out through the gateway (webhooks).
 const GATEWAY_KEY = process.env.BC_GATEWAY_KEY ?? 'bc-dev-key';
 
-fs.mkdirSync(path.join(here, '..', 'data'), { recursive: true });
+// The folder of the database actually used (BC_DB on Render points to the disk; /app is read-only there).
+fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
 const db = openDb();
 
 // Failure injection, to exercise the EMR's retries. Applies to POSTs only.
