@@ -55,6 +55,19 @@ export function registerPurchasingRoutes(app, db) {
         status: po.bc_status, state: po.bc_state, error: po.bc_error, attempts: po.bc_attempts, syncedAt: po.bc_synced_at,
         ordered: counts('Ordered'), pendingApproval: counts('Pending Approval'), rejected: counts('Rejected'), received: counts('Received'),
       },
+      // What the All Purchase Orders search panel filters on (Nymbl: part number, patient, serial, RMA, practitioner...).
+      ...(!withLines && {
+        find: {
+          itemNos: [...new Set(lines.map((l) => l.item_no))],
+          manufacturers: [...new Set(lines.map((l) => l.manufacturer).filter(Boolean))],
+          practitioners: [...new Set(lines.map((l) => l.practitioner).filter(Boolean))],
+          serials: lines.map((l) => l.serial_no).filter(Boolean),
+          rmas: lines.map((l) => l.rma).filter(Boolean),
+          patients: [...new Set(lines.filter((l) => l.patient_id).map((l) => `#${l.patient_no ?? ''} ${cleanName(l.first)} ${cleanName(l.last)}`))],
+          bcPoNos: [...new Set(lines.map((l) => l.bc_po_no).filter(Boolean))],
+          stockOnly: lines.every((l) => !l.patient_id),
+        },
+      }),
       ...(withLines && {
         attn: po.attn, street: po.street, city: po.city, state: po.state, zip: po.zip, country: po.country, notes: po.notes,
         lines: lines.map((l) => ({

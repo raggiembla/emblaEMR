@@ -87,6 +87,17 @@ export interface PurchaseOrder {
     rejected: number;
     received: number;
   };
+  /** List only: what the search panel filters on. */
+  find?: {
+    itemNos: string[];
+    manufacturers: string[];
+    practitioners: string[];
+    serials: string[];
+    rmas: string[];
+    patients: string[];
+    bcPoNos: string[];
+    stockOnly: boolean;
+  };
   attn?: string | null;
   street?: string | null;
   city?: string | null;

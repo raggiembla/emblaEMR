@@ -389,6 +389,18 @@ input, select { font: inherit; padding: 0.45rem 0.65rem; border: 1px solid var(-
 .appt-filters select, .appt-filters input { padding: 0.45rem 0.6rem; border: 1px solid var(--line); border-radius: 4px; font: inherit; background: #eef0f3; }
 .appt-search { grid-column: 4; display: flex; justify-content: flex-end; }
 @media (max-width: 900px) { .appt-filters { grid-template-columns: 1fr 1fr; } .appt-search { grid-column: auto; } }
+/* Nymbl mock-up: All Purchase Orders search panel (6 columns, as in Nymbl) */
+.po-filters { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.po-filters .span-2 { grid-column: span 2; }
+.po-filters input:disabled { font-style: italic; color: var(--muted); cursor: not-allowed; }
+.po-filters .po-matches { width: 5rem; font-weight: 700; }
+.po-filter-actions { display: flex; gap: 0.5rem; justify-content: flex-end; }
+.po-filter-actions button { padding: 0.45rem 0.9rem; border-radius: 4px; }
+.po-filter-actions .btn-green { color: #fff; border: 0; }
+.po-filter-actions button:disabled { opacity: 0.5; }
+.po-none { background: #f0ad4e; color: #fff; text-align: center; font-weight: 600; }
+@media (max-width: 1200px) { .po-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .po-filters { grid-template-columns: 1fr 1fr; } .po-filters .span-2 { grid-column: span 2; } }
 .appt-table thead th { background: #3d8bd4; color: #fff; }
 .appt-table td:nth-child(3) { white-space: nowrap; }
 .appt-table td:nth-child(5) { min-width: 240px; }

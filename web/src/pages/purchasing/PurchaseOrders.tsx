@@ -26,16 +26,70 @@ function Crumbs({ here }: { here: string }) {
   );
 }
 
+// Nymbl's search panel (current Nymbl, 27.11 screenshot). It filters as you type; Nymbl needs a Search click.
+// Invoice and credit memo numbers live in Business Central (vendor invoices are matched there), so those two fields point to BC.
+const NO_FILTER = {
+  orderNo: '', partNo: '', patient: '', status: '', createdBy: '', vendor: '', manufacturer: '',
+  from: '', to: '', serial: '', rma: '', inventory: 'show', practitioner: '',
+};
+type Filter = typeof NO_FILTER;
+
+const has = (values: (string | null | undefined)[], q: string) => {
+  const s = q.trim().toLowerCase();
+  return !s || values.some((v) => v?.toLowerCase().includes(s));
+};
+
+function matches(p: PurchaseOrder, f: Filter): boolean {
+  const find = p.find;
+  const statusOk = !f.status || bcLabel(p).text.startsWith(f.status) || p.manualStatus === f.status;
+  return statusOk
+    && has([p.poNo, p.reference, ...(find?.bcPoNos ?? [])], f.orderNo)
+    && has(find?.itemNos ?? [], f.partNo)
+    && has(find?.patients ?? [], f.patient)
+    && has(find?.serials ?? [], f.serial)
+    && has(find?.rmas ?? [], f.rma)
+    && (!f.createdBy || p.createdBy === f.createdBy)
+    && (!f.vendor || p.vendors.includes(f.vendor))
+    && (!f.manufacturer || !!find?.manufacturers.includes(f.manufacturer))
+    && (!f.practitioner || !!find?.practitioners.includes(f.practitioner))
+    && (!f.from || (p.dateOrdered ?? '') >= f.from)
+    && (!f.to || (!!p.dateOrdered && p.dateOrdered <= f.to))
+    && (f.inventory === 'show' || (f.inventory === 'hide' ? !find?.stockOnly : !!find?.stockOnly));
+}
+
+function exportCsv(rows: PurchaseOrder[]) {
+  const header = ['PO #', 'Reference', 'Created on', 'Created by', 'Ordered on', 'Expected', 'Ship to', 'Vendor', 'Lines', 'Sub total', 'Total', 'Status', 'Business Central'];
+  const cells = (p: PurchaseOrder) => [p.poNo, p.reference ?? '', p.createdAt.slice(0, 10), p.createdBy ?? '', p.dateOrdered ?? '', p.dateExpected ?? '',
+    p.deliveryLocation ?? '', p.vendors.join('; '), p.lineCount, p.itemsSubtotal, p.grandTotal, MANUAL_LABEL[p.manualStatus], bcLabel(p).text];
+  const csv = [header, ...rows.map(cells)].map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = `purchase-orders-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+const uniq = (v: (string | null | undefined)[]) => [...new Set(v.filter((x): x is string => !!x))].sort();
+
 export function PurchaseOrderList() {
   const navigate = useNavigate();
   const { can } = useSession();
   const list = useApi<PurchaseOrder[]>('/purchase-orders');
-  const [filter, setFilter] = useState('');
+  const [f, setF] = useState<Filter>(NO_FILTER);
+  const set = (k: keyof Filter) => (e: { target: { value: string } }) => setF((old) => ({ ...old, [k]: e.target.value }));
   const poll = useCallback(() => {
     if (list.data?.some((p) => p.bc.status === 'pending' || ['Ordered', 'Pending Approval', 'Partially Received'].includes(p.bc.state ?? ''))) list.reload();
   }, [list]);
   usePolling(poll, 4000);
-  const rows = useMemo(() => (list.data ?? []).filter((p) => !filter || bcLabel(p).text.startsWith(filter) || p.manualStatus === filter), [list.data, filter]);
+  const all = list.data ?? [];
+  const rows = useMemo(() => all.filter((p) => matches(p, f)), [all, f]);
+  const opts = useMemo(() => ({
+    createdBy: uniq(all.map((p) => p.createdBy)),
+    vendors: uniq(all.flatMap((p) => p.vendors)),
+    manufacturers: uniq(all.flatMap((p) => p.find?.manufacturers ?? [])),
+    practitioners: uniq(all.flatMap((p) => p.find?.practitioners ?? [])),
+  }), [all]);
+  const filtered = JSON.stringify(f) !== JSON.stringify(NO_FILTER);
 
   return (
     <>
@@ -46,47 +100,93 @@ export function PurchaseOrderList() {
       </div>
       <Crumbs here="All Purchase Orders" />
       <Card>
-        <div className="rx-toolbar">
-          <label className="inline">Status in BC
-            <select value={filter} onChange={(e) => setFilter(e.target.value)}>
+        <div className="appt-filters po-filters">
+          <label>Order number<input value={f.orderNo} onChange={set('orderNo')} placeholder="EPO-… or BC PO no." /></label>
+          <label>Part number<input value={f.partNo} onChange={set('partNo')} /></label>
+          <label className="span-2">Patient<input value={f.patient} onChange={set('patient')} placeholder="Name or patient #" /></label>
+          <label>Status
+            <select value={f.status} onChange={set('status')}>
               <option value="">All</option>
               {['Ordered', 'Pending Approval', 'Partially Received', 'Received', 'Rejected', 'Sending'].map((s) => <option key={s}>{s}</option>)}
               <option value="on_hold">On hold</option>
               <option value="cancelled">Cancelled</option>
             </select>
           </label>
-          <span className="muted small">{rows.length} purchase orders · {money(rows.reduce((s, p) => s + p.grandTotal, 0))}</span>
+          <label>Created by
+            <select value={f.createdBy} onChange={set('createdBy')}><option value="">All</option>{opts.createdBy.map((v) => <option key={v}>{v}</option>)}</select>
+          </label>
+
+          <label>Vendor
+            <select value={f.vendor} onChange={set('vendor')}><option value="">All</option>{opts.vendors.map((v) => <option key={v}>{v}</option>)}</select>
+          </label>
+          <label>Manufacturer
+            <select value={f.manufacturer} onChange={set('manufacturer')}><option value="">All</option>{opts.manufacturers.map((v) => <option key={v}>{v}</option>)}</select>
+          </label>
+          <label>Ordered on or after<input type="date" value={f.from} onChange={set('from')} /></label>
+          <label>Ordered on or before<input type="date" value={f.to} onChange={set('to')} /></label>
+          <label title="Vendor invoices are matched in Business Central">Invoice number<input disabled placeholder="In Business Central" /></label>
+          <label title="Credit memos are posted in Business Central">Credit memo<input disabled placeholder="In Business Central" /></label>
+
+          <label>Serial number<input value={f.serial} onChange={set('serial')} /></label>
+          <label>RMA number<input value={f.rma} onChange={set('rma')} /></label>
+          <label title="Inventory POs: stock orders with no patient on any line">Inventory POs
+            <select value={f.inventory} onChange={set('inventory')}>
+              <option value="show">Show</option><option value="hide">Hide</option><option value="only">Only inventory POs</option>
+            </select>
+          </label>
+          <label>Treating practitioner
+            <select value={f.practitioner} onChange={set('practitioner')}><option value="">All</option>{opts.practitioners.map((v) => <option key={v}>{v}</option>)}</select>
+          </label>
+          <label>Matches<input readOnly value={rows.length} className="po-matches" /></label>
+          <div className="po-filter-actions">
+            <button type="button" disabled={!filtered} onClick={() => setF(NO_FILTER)}>Clear</button>
+            <button type="button" className="btn-green" disabled={!rows.length} onClick={() => exportCsv(rows)}>Export</button>
+          </div>
+        </div>
+      </Card>
+      <Card>
+        <div className="rx-toolbar">
+          <span className="muted small">{rows.length} of {all.length} purchase orders · {money(rows.reduce((s, p) => s + p.grandTotal, 0))}</span>
         </div>
         <Status {...list} />
         {list.data && (
           <div className="table-scroll">
             <table className="grid clickable po-table">
               <thead>
-                <tr><th>PO #</th><th>Reference</th><th>Date ordered</th><th>Date expected</th><th>Vendor</th><th className="num">Lines</th>
-                  <th className="num">Grand total</th><th>Status</th><th>Business Central</th><th>Created by</th></tr>
+                <tr><th>PO #</th><th>Created on</th><th>Created by</th><th>Ordered on</th><th>Expected</th><th>Ship to</th><th>Vendor</th>
+                  <th className="num">Lines</th><th className="num">Sub total</th><th className="num">Total</th><th>Status</th><th>Business Central</th></tr>
               </thead>
               <tbody>
                 {rows.map((p) => {
                   const bc = bcLabel(p);
                   return (
                     <tr key={p.id} onClick={() => navigate(`/purchasing/orders/${p.id}`)}>
-                      <td className="mono"><Link to={`/purchasing/orders/${p.id}`} onClick={(e) => e.stopPropagation()}>{p.poNo}</Link></td>
-                      <td>{p.reference ?? '—'}</td>
+                      <td className="mono">
+                        <Link to={`/purchasing/orders/${p.id}`} onClick={(e) => e.stopPropagation()}>{p.poNo}</Link>
+                        {p.reference && <div className="muted small">{p.reference}</div>}
+                      </td>
+                      <td>{p.createdAt.slice(0, 10)}</td>
+                      <td className="small">{p.createdBy ?? '—'}</td>
                       <td>{p.dateOrdered ?? '—'}</td>
                       <td>{p.dateExpected ?? '—'}</td>
+                      <td className="small">{p.deliveryLocation ?? '—'}</td>
                       <td>{p.vendors.join(', ') || '—'}</td>
                       <td className="num">{p.lineCount}</td>
-                      <td className="num">{money(p.grandTotal)}</td>
+                      <td className="num">{money(p.itemsSubtotal)}</td>
+                      <td className="num"><b>{money(p.grandTotal)}</b></td>
                       <td>{MANUAL_LABEL[p.manualStatus]}</td>
                       <td>
                         <span className={`po-badge ${bc.cls}`}>{bc.text}</span>
                         {p.bc.pendingApproval > 0 && <span className="muted small"> · {p.bc.pendingApproval} to approve</span>}
                       </td>
-                      <td className="small">{p.createdBy ?? '—'}</td>
                     </tr>
                   );
                 })}
-                {!rows.length && <tr><td colSpan={10} className="muted">No purchase orders yet. Create one with New Purchase Order.</td></tr>}
+                {!rows.length && (
+                  <tr><td colSpan={12} className="po-none">
+                    {all.length ? 'No purchase orders match the search.' : 'No purchase orders yet. Create one with New Purchase Order.'}
+                  </td></tr>
+                )}
               </tbody>
             </table>
           </div>
