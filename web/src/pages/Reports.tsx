@@ -4,6 +4,7 @@ import { useApi } from '../api';
 import { Card, Status } from '../components';
 import { dateTime, money } from '../format';
 import { useSession } from '../session';
+import { BC_URL } from '../bc';
 
 // Nymbl mock-up: Reports → All. The same three columns as Nymbl. Productivity and Miscellaneous reports run on the
 // EMR's data (/reports/:key). Financial reports belong to Business Central in the BC option, so they link there.
@@ -13,8 +14,6 @@ type Entry =
   | { label: string; to: string }                          // an existing emblaEMR page
   | { label: string; bc: true }                            // in Business Central
   | { label: string; na: string };                         // no data for it in the mock-up
-
-const BC_URL = 'http://localhost:4100';
 
 const SECTIONS: { column: string; groups: { title: string; items: Entry[] }[] }[] = [
   {

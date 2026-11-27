@@ -137,6 +137,108 @@ export function migrate(db) {
   migrateClaims(db);
   migrateCrm(db);
   migrateMaintenance(db);
+  migrateForms(db);
+}
+
+// Questionnaire (Nymbl mock-up "Nymbl Forms" + "Nymbl Questions", 27.11.2026). Questions live in a Question Bank with
+// their own numbers (a follow-up question names its parent); a form is an ordered list of question numbers, each
+// required or not. The same question on several forms can be compared across them. Soft delete keeps form numbers
+// from being reused.
+export const FORM_QUESTION_TYPES = ['text', 'longtext', 'number', 'yesno', 'choice', 'multi', 'scale', 'date'];
+
+function migrateForms(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS questionnaire_questions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL, label TEXT NOT NULL, options TEXT, help TEXT,
+      min_value INTEGER, max_value INTEGER, parent_id INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT
+    );
+    CREATE TABLE IF NOT EXISTS questionnaire_forms (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, description TEXT, questions TEXT NOT NULL,
+      created_at TEXT NOT NULL, created_by TEXT, updated_at TEXT NOT NULL, updated_by TEXT, deleted_at TEXT
+    );
+  `);
+  if (db.prepare('SELECT COUNT(*) AS n FROM questionnaire_forms').get().n) return;
+  const yn = (label, required = false, extra = {}) => ({ label, type: 'yesno', required, ...extra });
+  const q = (label, type, extra = {}) => ({ label, type, ...extra });
+  const pct = (label) => q(label, 'scale', { min: 1, max: 100, help: '1 = bad, 100 = excellent' });
+  const forms = [
+    ['PROSTHETIC EVALUATION', 'Initial evaluation for a lower-limb prosthesis.', [
+      q('Amputation level', 'choice', { required: true, options: ['Transtibial', 'Transfemoral', 'Knee disarticulation', 'Partial foot', 'Hip disarticulation'] }),
+      q('Side', 'choice', { required: true, options: ['Left', 'Right', 'Bilateral'] }),
+      q('Date of amputation', 'date'),
+      q('Functional level (K-level)', 'choice', { required: true, options: ['K0', 'K1', 'K2', 'K3', 'K4'], help: 'Medicare functional classification level' }),
+      q('Residual limb length (cm)', 'number'),
+      yn('Skin intact, no open wounds', true),
+      q('Pain today (0–10)', 'scale'),
+      q('Goals for the prosthesis', 'longtext'),
+    ]],
+    ['ORTHOTIC EVALUATION', 'Evaluation for an orthosis (AFO, KAFO, spinal).', [
+      q('Orthosis type', 'choice', { required: true, options: ['AFO', 'KAFO', 'KO', 'TLSO', 'Cranial', 'Upper extremity'] }),
+      q('Diagnosis notes', 'longtext'),
+      q('Range of motion limitations', 'multi', { options: ['Dorsiflexion', 'Plantarflexion', 'Inversion', 'Eversion', 'Knee extension'] }),
+      yn('Sensation intact'),
+      q('Pain today (0–10)', 'scale'),
+    ]],
+    ['PHYSICIAN NOTE REVIEW', 'Checks the physician notes before billing.', [
+      yn('Physician notes on file', true),
+      yn('Notes support medical necessity', true),
+      yn('Signed and dated by the physician', true),
+      q('Date of the notes', 'date', { required: true }),
+      q('Missing items', 'longtext'),
+    ]],
+    ['PAIN ASSESSMENT', 'Pain at rest and in use, at each visit.', [
+      q('Pain at rest (0–10)', 'scale', { required: true }),
+      q('Pain when walking or using the device (0–10)', 'scale', { required: true }),
+      q('Where is the pain?', 'text'),
+      q('Pain type', 'multi', { options: ['Phantom', 'Residual limb', 'Pressure', 'Skin', 'Joint'] }),
+    ]],
+    ['PROSTHESIS OUTCOME SURVEY', 'Follow-up survey 3 months after delivery.', [
+      pct('Overall, how satisfied are you with your prosthesis?'),
+      pct('How well does the socket fit?'),
+      pct('How comfortable is standing with the prosthesis?'),
+      q('Hours of use per day', 'number'),
+      yn('Are you receiving physical therapy?', false, { key: 'pt' }),
+      q('How many sessions per week?', 'number', { parentKey: 'pt' }),
+      q('Any problems with the device right now?', 'longtext'),
+    ]],
+    ['PATIENT SATISFACTION', 'Short survey after delivery.', [
+      q('How satisfied are you with your device? (0–10)', 'scale', { required: true }),
+      yn('Were you shown how to put on and care for the device?'),
+      q('Hours of use per day', 'number'),
+      q('Anything we could do better?', 'longtext'),
+    ]],
+    ['DELIVERY CHECKLIST', 'Done by the CPO at delivery.', [
+      yn('Fit checked standing and sitting', true),
+      yn('Skin checked after 15 minutes of wear', true),
+      yn('Care and wear instructions given', true),
+      yn('Warranty explained', true),
+      q('Follow-up visit in (weeks)', 'number'),
+    ]],
+  ];
+  const ts = new Date().toISOString();
+  const addQ = db.prepare(
+    `INSERT INTO questionnaire_questions (type, label, options, help, min_value, max_value, parent_id, created_at, updated_at, updated_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'seed')`,
+  );
+  const addForm = db.prepare(
+    "INSERT INTO questionnaire_forms (name, description, questions, created_at, created_by, updated_at, updated_by) VALUES (?, ?, ?, ?, 'seed', ?, 'seed')",
+  );
+  const bank = new Map(); // label|type -> question number: a question used on several forms is one bank question
+  const byKey = new Map();
+  for (const [name, description, questions] of forms) {
+    const refs = questions.map((x) => {
+      const k = `${x.label.toLowerCase()}|${x.type}`;
+      if (!bank.has(k)) {
+        const scale = x.type === 'scale';
+        const r = addQ.run(x.type, x.label, x.options ? JSON.stringify(x.options) : null, x.help ?? null,
+          scale ? (x.min ?? 0) : null, scale ? (x.max ?? 10) : null, x.parentKey ? byKey.get(x.parentKey) ?? null : null, ts, ts);
+        bank.set(k, Number(r.lastInsertRowid));
+      }
+      if (x.key) byKey.set(x.key, bank.get(k));
+      return { questionId: bank.get(k), required: !!x.required };
+    });
+    addForm.run(name, description, JSON.stringify(refs), ts, ts);
+  }
 }
 
 // Maintenance lists (Nymbl mock-up: Maintenance → Billing → AR Adjustments, Claim Statuses, ...), 25.11.2026.

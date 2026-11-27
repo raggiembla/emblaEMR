@@ -389,6 +389,52 @@ input, select { font: inherit; padding: 0.45rem 0.65rem; border: 1px solid var(-
 .appt-filters select, .appt-filters input { padding: 0.45rem 0.6rem; border: 1px solid var(--line); border-radius: 4px; font: inherit; background: #eef0f3; }
 .appt-search { grid-column: 4; display: flex; justify-content: flex-end; }
 @media (max-width: 900px) { .appt-filters { grid-template-columns: 1fr 1fr; } .appt-search { grid-column: auto; } }
+/* Nymbl mock-up: Questionnaire (Form Bank, Question Bank, form editor) */
+.qn-search { padding: 0.45rem 0.7rem; border: 1px solid var(--line); border-radius: 6px; font: inherit; min-width: 240px; }
+.qn-table { width: 100%; }
+.qn-table thead th { background: #3d8bd4; color: #fff; }
+.qn-no { font-weight: 700; color: var(--accent); }
+.qn-name { font-weight: 600; text-transform: uppercase; }
+.qn-actions { white-space: nowrap; text-align: right; }
+.qn-actions button { border: 0; background: transparent; font-size: 1.1rem; cursor: pointer; padding: 0.1rem 0.35rem; }
+.qn-edit { color: #2e9d4a; }
+.qn-delete { color: #c62828; }
+.qn-editor { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; align-items: start; }
+@media (max-width: 1000px) { .qn-editor { grid-template-columns: 1fr; } }
+.qn-fields { display: grid; grid-template-columns: 1fr 2fr; gap: 0.75rem; }
+.qn-fields label, .qn-qedit-grid label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.85rem; color: var(--muted); font-weight: 600; }
+.qn-fields input, .qn-qedit-grid input, .qn-qedit-grid select, .qn-qedit-grid textarea, .qn-add select, .qn-options input {
+  padding: 0.45rem 0.6rem; border: 1px solid var(--line); border-radius: 4px; font: inherit; }
+.qn-h { margin: 1rem 0 0.5rem; }
+.qn-questions { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.qn-q { border: 1px solid var(--line); border-radius: 6px; padding: 0.45rem 0.6rem; background: var(--panel); }
+.qn-q.qn-child { margin-left: 1.5rem; border-left: 3px solid var(--accent); }
+.qn-q-row { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.qn-qno { font-weight: 700; color: var(--accent); min-width: 2.5rem; }
+.qn-qlabel { flex: 1; min-width: 200px; }
+.qn-req { display: flex; align-items: center; gap: 0.3rem; font-size: 0.85rem; white-space: nowrap; }
+.qn-q-tools { display: flex; gap: 0.2rem; }
+.qn-q-tools button { padding: 0.15rem 0.45rem; }
+.qn-add { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem; }
+.qn-add select { flex: 1; min-width: 240px; }
+.qn-qedit { border: 1px dashed var(--accent); border-radius: 6px; padding: 0.75rem; margin-top: 0.75rem; }
+.qn-qedit h3 { margin: 0 0 0.5rem; }
+.qn-note { background: #fff4d6; color: #7a5300; padding: 0.4rem 0.6rem; border-radius: 4px; font-size: 0.85rem; }
+.qn-qedit-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem 0.9rem; }
+.qn-wide { grid-column: 1 / -1; }
+.qn-options { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.qn-option { display: inline-flex; gap: 0.2rem; }
+.qn-preview h3 { margin-top: 0; }
+.qn-p { padding: 0.5rem 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 0.3rem; }
+.qn-p-child { margin-left: 1.25rem; }
+.qn-p-label { font-weight: 600; }
+.qn-star { color: #c62828; }
+.qn-p input:not([type=radio]):not([type=checkbox]):not([type=range]), .qn-p textarea { padding: 0.35rem 0.5rem; border: 1px solid var(--line); border-radius: 4px; max-width: 100%; }
+.qn-p-opts { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; }
+.qn-scale { display: flex; gap: 0.25rem; flex-wrap: wrap; }
+.qn-scale span { border: 1px solid var(--line); border-radius: 4px; min-width: 1.9rem; text-align: center; padding: 0.15rem 0; font-size: 0.85rem; }
+.qn-range { display: flex; align-items: center; gap: 0.5rem; }
+.qn-range input { flex: 1; }
 /* Nymbl mock-up: All Purchase Orders search panel (6 columns, as in Nymbl) */
 .po-filters { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .po-filters .span-2 { grid-column: span 2; }

@@ -10,6 +10,8 @@ import NewPurchaseOrder from './pages/purchasing/NewPurchaseOrder';
 import ActivityLog from './pages/ActivityLog';
 import { ReportView, ReportsIndex } from './pages/Reports';
 import Maintenance from './pages/Maintenance';
+import { FormBank, FormEditor, QuestionBank } from './pages/Questionnaire';
+import { BC_URL } from './bc';
 import { PurchaseOrderList, PurchaseOrderView, Vendors } from './pages/purchasing/PurchaseOrders';
 import Dashboard from './pages/Dashboard';
 import PatientList from './pages/PatientList';
@@ -62,6 +64,12 @@ function Shell() {
               <span className="nav-soon" title="Not in the mock-up yet">Outstanding Balances</span>
             </NavGroup>
           )}
+          {can('patients.read') && (
+            <NavGroup icon={ICON.questionnaire} label="Questionnaire" paths={['/questionnaire']}>
+              <NavLink to="/questionnaire/forms">Form Bank</NavLink>
+              <NavLink to="/questionnaire/questions">Question Bank</NavLink>
+            </NavGroup>
+          )}
           {can('orders.read') && (
             <NavGroup icon={ICON.purchasing} label="Purchasing" paths={['/purchasing']}>
               <span className="nav-soon" title="Not in the mock-up yet">Shop Retail Suppliers</span>
@@ -83,8 +91,8 @@ function Shell() {
               <>
                 <NavLink to="/reports" end>All Reports</NavLink>
                 <NavSub label="Financials" paths={['/reports/outstanding-balances', '/reports/claim-status']}>
-                  <a href="http://localhost:4100" target="_blank" rel="noreferrer" title="In the BC option, the ledger is Business Central's">General Ledger <span className="nav-bc">BC</span></a>
-                  <a href="http://localhost:4100" target="_blank" rel="noreferrer" title="Payments are posted in Business Central">Payments <span className="nav-bc">BC</span></a>
+                  <a href={BC_URL} target="_blank" rel="noreferrer" title="In the BC option, the ledger is Business Central's">General Ledger <span className="nav-bc">BC</span></a>
+                  <a href={BC_URL} target="_blank" rel="noreferrer" title="Payments are posted in Business Central">Payments <span className="nav-bc">BC</span></a>
                   {can('billing.read') && <NavLink to="/reports/outstanding-balances">Balances</NavLink>}
                 </NavSub>
                 <NavSub label="Scheduling" paths={['/reports/practitioner-visits', '/reports/cancelled-appointments', '/reports/no-show-appointments']}>
@@ -148,6 +156,9 @@ function Shell() {
           <Route path="/purchasing/new" element={<NewPurchaseOrder />} />
           <Route path="/purchasing/vendors" element={<Vendors />} />
           <Route path="/maintenance/:list" element={<Maintenance />} />
+          <Route path="/questionnaire/forms" element={<FormBank />} />
+          <Route path="/questionnaire/forms/:id" element={<FormEditor />} />
+          <Route path="/questionnaire/questions" element={<QuestionBank />} />
           <Route path="/reports" element={<ReportsIndex />} />
           <Route path="/reports/:key" element={<ReportView />} />
           <Route path="/crm/activities" element={<ActivityLog key="list" />} />
@@ -170,6 +181,7 @@ const svg = (d: string) => (
 const ICON = {
   patients: svg('M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6M22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8'),
   crm: svg('M4 7h16v12H4zM9 7V5h6v2M4 12h16'),
+  questionnaire: svg('M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7'),
   scheduling: svg('M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 7v5l3 2'),
   billing: svg('M3 6h18v12H3zM3 10h18M7 15h3'),
   purchasing: svg('M3 4h2l2.4 11h11.2L21 8H6.2M9 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2M18 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2'),
