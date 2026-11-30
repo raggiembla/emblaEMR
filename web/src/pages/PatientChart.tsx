@@ -5,6 +5,7 @@ import { BC_URL } from '../bc';
 import { Card, Status, Tags } from '../components';
 import { date, money } from '../format';
 import PatientOrders from './PatientOrders';
+import MedicalHistoryForm from './MedicalHistory';
 import { useSession } from '../session';
 import type { Billing, Condition, Encounter, Observation, Patient, Procedure } from '../types';
 
@@ -349,6 +350,9 @@ function MedicalHistory({ id }: { id: string }) {
   const active = conditions.data?.filter((c) => c.active && !c.description.includes('(finding)')) ?? [];
   return (
     <>
+      <MedicalHistoryForm id={id} />
+      <details className="mh-record">
+        <summary>From the clinical record: problems, measurements, conditions and procedures</summary>
       <div className="columns">
         <Card title="Active problems">
           <Status {...conditions} />
@@ -372,6 +376,7 @@ function MedicalHistory({ id }: { id: string }) {
       <Conditions data={conditions.data} />
       <h3 className="pc-h">Procedures</h3>
       <Procedures id={id} />
+      </details>
     </>
   );
 }
