@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { getJson, postJson, useApi } from '../../api';
 import { Status } from '../../components';
 import { money } from '../../format';
@@ -63,9 +63,19 @@ export default function NewPurchaseOrder() {
   const o = options.data;
   const items = useMemo(() => catalog.data ?? [], [catalog.data]);
   const byNo = useMemo(() => new Map(items.map((i) => [i.itemNo, i])), [items]);
-  // The first line appears once the options (default practitioner) are in.
+  // The first line appears once the options (default practitioner) are in. From the patient screen (Quick Order,
+  // /purchasing/new?patient=<id>) the line starts with that patient and their open prescription.
+  const [params] = useSearchParams();
+  const prefill = params.get('patient');
   useEffect(() => {
-    if (o && !lines.length) setLines([emptyLine(o.defaultPractitioner ?? '')]);
+    if (!o || lines.length) return;
+    const first = emptyLine(o.defaultPractitioner ?? '');
+    setLines([first]);
+    if (prefill) {
+      getJson<PatientSummary>(`/patients/${encodeURIComponent(prefill)}`)
+        .then((p) => pickPatient(first, p))
+        .catch(() => setError('The patient from the link was not found'));
+    }
   }, [o, lines.length]);
 
   const firstVendor = byNo.get(lines[0]?.itemNo ?? '')?.vendor ?? null;

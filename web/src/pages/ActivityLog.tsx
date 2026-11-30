@@ -258,13 +258,21 @@ export default function ActivityLog({ adding = false }: { adding?: boolean }) {
 function ActivityForm({ options, activity, onCancel, onSaved }: {
   options: Options; activity: Activity | null; onCancel: () => void; onSaved: (a: Activity) => void;
 }) {
+  // From the patient screen (Send Message / New Task): /crm/add?patient=<id>&name=<label>&type=<type>&followUp=<days>
+  const [params] = useSearchParams();
+  const fromPatient = !activity && params.get('patient') ? { id: params.get('patient') as string, label: params.get('name') ?? '' } : null;
+  const askedType = params.get('type');
+  const followUpDays = Number(params.get('followUp') ?? '');
+  const followUp = !activity && followUpDays > 0
+    ? new Date(Date.now() + followUpDays * 86400000).toISOString().slice(0, 10) : '';
   const [form, setForm] = useState({
-    type: activity?.type ?? options.types[0], activityDate: activity?.activityDate ?? todayIso(), followUpDate: activity?.followUpDate ?? '',
+    type: activity?.type ?? (askedType && options.types.includes(askedType) ? askedType : options.types[0]),
+    activityDate: activity?.activityDate ?? todayIso(), followUpDate: activity?.followUpDate ?? followUp,
     facility: activity?.facility ?? '', physician: activity?.physician ?? '', therapist: activity?.therapist ?? '',
     user: activity?.user ?? options.me, note: activity?.note ?? '',
   });
   const [patient, setPatient] = useState<{ id: string; label: string } | null>(
-    activity?.patientId ? { id: activity.patientId, label: activity.patientName ?? '' } : null);
+    activity?.patientId ? { id: activity.patientId, label: activity.patientName ?? '' } : fromPatient);
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<PatientSummary[]>([]);
   const [busy, setBusy] = useState(false);

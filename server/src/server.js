@@ -17,6 +17,7 @@ import { registerPurchasingRoutes } from './purchasing.js';
 import { registerCrmRoutes } from './crm.js';
 import { registerFormRoutes } from './forms.js';
 import { registerHcpcsRoutes } from './hcpcs.js';
+import { registerPatientOverviewRoutes } from './patient-overview.js';
 import { registerReportRoutes } from './reports.js';
 import { registerMaintenanceRoutes } from './maintenance.js';
 import { TENANTS } from '../../shared/config.js';
@@ -245,6 +246,7 @@ app.get('/api/patients/:id/billing', requirePermission('billing.read'), (req, re
 });
 
 registerOrderRoutes(app, db, integration);
+registerPatientOverviewRoutes(app, db);
 registerLmnRoutes(app, db);
 registerAppointmentRoutes(app, db);
 registerClaimRoutes(app, db);

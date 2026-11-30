@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { useApi } from '../api';
 import { Card, Status } from '../components';
 import { dateTime } from '../format';
@@ -7,7 +8,9 @@ import type { AuditEntry, ClinicUser } from '../types';
 
 export default function Audit() {
   const { session } = useSession();
-  const [patient, setPatient] = useState('');
+  // The patient screen's Audit History links here with ?patient=<MRN>.
+  const [search] = useSearchParams();
+  const [patient, setPatient] = useState(search.get('patient') ?? '');
   const [user, setUser] = useState('');
   const [outcome, setOutcome] = useState('');
   const params = new URLSearchParams(Object.entries({ patient, user, outcome }).filter(([, v]) => v));
