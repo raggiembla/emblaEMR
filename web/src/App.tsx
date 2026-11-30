@@ -10,6 +10,7 @@ import NewPurchaseOrder from './pages/purchasing/NewPurchaseOrder';
 import ActivityLog from './pages/ActivityLog';
 import { ReportView, ReportsIndex } from './pages/Reports';
 import Maintenance from './pages/Maintenance';
+import HcpcsTree from './pages/HcpcsTree';
 import { FormBank, FormEditor, QuestionBank } from './pages/Questionnaire';
 import { BC_URL } from './bc';
 import { PurchaseOrderList, PurchaseOrderView, Vendors } from './pages/purchasing/PurchaseOrders';
@@ -128,6 +129,7 @@ function Shell() {
                 <NavLink to="/maintenance/claim-statuses">Claim Statuses</NavLink>
                 <NavLink to="/maintenance/era-reason-codes">ERA Reason Codes</NavLink>
                 <NavLink to="/maintenance/device-types">Device Types</NavLink>
+                <NavLink to="/maintenance/hcpcs-tree">HCPCS Tree</NavLink>
                 <span className="nav-soon" title="In the BC option, G/L accounts and periods are Business Central's">GL Accounts (BC)</span>
                 <span className="nav-sub">System</span>
               </>
@@ -155,6 +157,7 @@ function Shell() {
           <Route path="/purchasing/orders/:id" element={<PurchaseOrderView />} />
           <Route path="/purchasing/new" element={<NewPurchaseOrder />} />
           <Route path="/purchasing/vendors" element={<Vendors />} />
+          <Route path="/maintenance/hcpcs-tree" element={<HcpcsTree />} />
           <Route path="/maintenance/:list" element={<Maintenance />} />
           <Route path="/questionnaire/forms" element={<FormBank />} />
           <Route path="/questionnaire/forms/:id" element={<FormEditor />} />

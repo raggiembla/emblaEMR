@@ -587,3 +587,44 @@ button.link.light { color: var(--brand-ink); text-align: left; text-decoration: 
 .pill-audit-denied { background: #fde7e3; color: #9a3412; }
 .pill-audit-not-found, .pill-audit-error { background: #eceef1; color: #4b5563; }
 .nowrap { white-space: nowrap; }
+
+/* HCPCS Tree (Maintenance → Billing) */
+.hc-head { display: flex; align-items: center; gap: 0.6rem; }
+.hc-head .page-title { margin-bottom: 0; }
+button.link-button { border: 0; background: none; color: var(--muted); }
+button.link-button:hover:not(:disabled) { color: var(--accent); }
+.hc-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 0.8rem; margin-top: 0.6rem; }
+.hc-toolbar { display: flex; gap: 0.5rem; align-items: center; }
+.hc-toolbar input[type=search] { flex: 1; min-width: 0; padding: 0.5rem 0.7rem; }
+.hc-toolbar button { white-space: nowrap; padding: 0.4rem 0.7rem; font-size: 0.85rem; }
+.hc-meta { margin: 0.5rem 0.2rem; }
+.hc-tree, .hc-tree ul { list-style: none; margin: 0; padding: 0; }
+.hc-row { display: flex; align-items: center; gap: 0.35rem; min-height: 2.1rem; border-radius: 6px; padding-right: 0.5rem; }
+.hc-row:hover { background: #f4f6fa; }
+.hc-row.selected { background: #efe9f6; }
+.hc-row.changed { box-shadow: inset 3px 0 0 #f59e0b; }
+.hc-toggle { width: 1.4rem; flex: 0 0 1.4rem; border: 0; background: none; padding: 0; color: var(--muted); font-size: 0.95rem; }
+.hc-folder { cursor: pointer; font-weight: 500; }
+.hc-count { margin-left: 0.45rem; font-size: 0.72rem; color: var(--muted); background: #eef1f5; border-radius: 9px; padding: 0.05rem 0.45rem; font-weight: 400; }
+.hc-code { font-size: 0.86rem; line-height: 1.35; cursor: default; }
+.hc-code b { font-family: ui-monospace, Consolas, monospace; font-weight: 600; }
+.hc-bc { font-size: 0.7rem; font-weight: 700; color: #0b5e3b; background: #e3f4ea; border-radius: 4px; padding: 0.05rem 0.4rem; white-space: nowrap; }
+.hc-unsaved { font-size: 0.7rem; font-weight: 700; color: #8a5300; background: #fff4e0; border-radius: 4px; padding: 0.05rem 0.4rem; }
+.hc-menu-wrap { position: relative; }
+.hc-dots { border: 0; background: none; padding: 0 0.4rem; color: var(--muted); font-size: 1.05rem; line-height: 1; }
+.hc-row:not(:hover):not(.selected) .hc-dots { opacity: 0.45; }
+.hc-menu { position: absolute; z-index: 20; top: 1.5rem; left: 0; display: flex; flex-direction: column; min-width: 11rem; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12); padding: 0.25rem; }
+.hc-menu button { border: 0; text-align: left; padding: 0.4rem 0.6rem; font-size: 0.85rem; border-radius: 4px; }
+.hc-menu button:hover:not(:disabled) { background: #f1f4f8; }
+.hc-editor { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.6rem; margin: 0.3rem 0.5rem 0.5rem; padding: 0.6rem 0.8rem; border: 1px solid #d7c9e8; background: #faf7fd; border-radius: 8px; }
+.hc-editor > strong { flex-basis: 100%; font-size: 0.85rem; }
+.hc-editor label { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.78rem; color: var(--muted); }
+.hc-editor input, .hc-editor select { font: inherit; font-size: 0.9rem; padding: 0.35rem 0.5rem; color: var(--ink); }
+.hc-code-input input { width: 6rem; font-family: ui-monospace, Consolas, monospace; }
+.hc-desc-input { flex: 1 1 22rem; }
+.hc-editor-actions { display: flex; gap: 0.4rem; margin-left: auto; }
+.hc-editor-actions button { padding: 0.35rem 0.8rem; }
+.hc-missing { font-size: 0.85rem; background: #fff8e6; border: 1px solid #f3d39b; border-radius: 6px; padding: 0.4rem 0.6rem; margin: 0 0 0.5rem; }
+.hc-chip { font-family: ui-monospace, Consolas, monospace; font-size: 0.78rem; padding: 0.05rem 0.45rem; margin: 0 0.15rem; border-radius: 4px; border: 1px solid #e6c37a; background: #fff; }
+.hc-notice { color: #1f6f3f; }
+@media (max-width: 700px) { .hc-toolbar { flex-wrap: wrap; } .hc-toolbar input[type=search] { flex-basis: 100%; } }
