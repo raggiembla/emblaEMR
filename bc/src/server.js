@@ -680,7 +680,7 @@ function itemFromCatalog(entryNo) {
   const c = db.prepare('SELECT * FROM catalog_items WHERE entry_no = ?').get(entryNo ?? '');
   if (!c) throw new HttpError(400, `Catalog item ${entryNo} does not exist`);
   if (c.item_no) return c.item_no;
-  const no = `NSI-${c.entry_no.slice(3)}`;
+  const no = c.source === 'profisee' ? `PFI-${c.profisee_code.replace(/\|/g, '-')}` : `NSI-${c.entry_no.slice(3)}`;
   db.prepare(
     `INSERT INTO items (no, description, item_category, order_type, hcpcs, unit_price, tracking, reorder_point, reorder_qty, vendor_item_no)
      VALUES (?, ?, ?, ?, ?, ?, ?, -1, 1, ?)`,
@@ -724,9 +724,16 @@ app.get('/purchasing/request/search', route((req) => {
     hcpcs: i.hcpcs, unitCost: unitCostOf(i), inBc: true, tracking: i.tracking,
     stock: db.prepare('SELECT qty FROM item_stock WHERE item_no = ? AND location = ?').get(i.no, location)?.qty ?? 0,
   }));
-  const catalog = db.prepare('SELECT * FROM catalog_items WHERE item_no IS NULL ORDER BY entry_no').all().map((c) => ({
+  // Filtered in SQL: with a Profisee sync the catalog can hold thousands of rows.
+  const catalog = db.prepare(
+    `SELECT * FROM catalog_items WHERE item_no IS NULL
+       AND (? = '' OR lower(entry_no || ' ' || description || ' ' || vendor_item_no || ' ' || ifnull(hcpcs, '')) LIKE ?)
+       AND (? = '' OR vendor = ?)
+     ORDER BY source, entry_no LIMIT 200`,
+  ).all(q, `%${q}%`, vendor, vendor).map((c) => ({
     kind: 'catalog', no: null, entryNo: c.entry_no, description: c.description, vendor: c.vendor, vendorItemNo: c.vendor_item_no,
     hcpcs: c.hcpcs, unitCost: c.unit_cost, inBc: false, tracking: c.tracking, stock: null,
+    source: c.source, currency: c.currency, vendorUnitCost: c.vendor_unit_cost, uom: c.uom,
   }));
   return { vendors: Object.values(VENDORS).map((v) => v.name), rows: [...items, ...catalog].filter(match) };
 }));

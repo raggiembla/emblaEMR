@@ -122,7 +122,9 @@
       const rows = r.rows.slice(0, 50).map((x) => {
         const tr = document.createElement('tr');
         const no = el('td', x.no ?? x.vendorItemNo);
-        if (!x.inBc) no.append(el('div', 'Not in BC · catalog', 'nobc'));
+        if (!x.inBc) no.append(el('div', x.source === 'profisee' ? 'Not in BC · Profisee' : 'Not in BC · catalog', 'nobc'));
+        const cost = el('td', money(x.unitCost), 'num');
+        if (x.currency && x.currency !== 'USD') cost.append(el('div', `${x.vendorUnitCost} ${x.currency}${x.uom ? ' / ' + x.uom : ''}`, 'nobc'));
         const add = el('button', '+ Add', 'act');
         add.onclick = () => {
           const key = x.no ?? x.entryNo;
@@ -132,7 +134,7 @@
         };
         const actions = el('td');
         actions.append(add);
-        tr.append(no, el('td', x.description), el('td', x.vendor), el('td', x.hcpcs ?? ''), el('td', money(x.unitCost), 'num'),
+        tr.append(no, el('td', x.description), el('td', x.vendor), el('td', x.hcpcs ?? ''), cost,
           el('td', x.inBc ? String(x.stock) : '–', `num ${x.inBc && x.stock <= 0 ? 'err' : ''}`), actions);
         return tr;
       });

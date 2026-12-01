@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "dev": "node --watch src/server.js",
-    "start": "node src/server.js"
+    "start": "node src/server.js",
+    "profisee:sync": "node scripts/profisee-sync.mjs"
   },
   "dependencies": {
     "express": "^5.1.0"

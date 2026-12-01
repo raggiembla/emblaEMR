@@ -219,6 +219,17 @@ export function openDb() {
     const c = db.prepare('INSERT INTO catalog_items VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)');
     for (const row of CATALOG) c.run(...row);
   }
+  // Real Profisee items (1.12.2026): Embla's test APIM serves Profisee's clinic item list (clinicCommercial/v1/clinicitem,
+  // ~1M rows: vendor items in many currencies, mapped to clinic NAV codes). scripts/profisee-sync.mjs mirrors a slice of
+  // it into profisee_items, run by hand on a developer PC only. Company data: bc/data is git-ignored and the public demo
+  // never runs the sync. Rows with a name, vendor item no. and price also become catalog items (entry no. PF-<code>).
+  const catCols = db.prepare('PRAGMA table_info(catalog_items)').all().map((c) => c.name);
+  if (!catCols.includes('source')) db.exec("ALTER TABLE catalog_items ADD COLUMN source TEXT NOT NULL DEFAULT 'demo'");
+  if (!catCols.includes('currency')) db.exec('ALTER TABLE catalog_items ADD COLUMN currency TEXT');
+  if (!catCols.includes('vendor_unit_cost')) db.exec('ALTER TABLE catalog_items ADD COLUMN vendor_unit_cost REAL');
+  if (!catCols.includes('uom')) db.exec('ALTER TABLE catalog_items ADD COLUMN uom TEXT');
+  if (!catCols.includes('profisee_code')) db.exec('ALTER TABLE catalog_items ADD COLUMN profisee_code TEXT');
+  db.exec('CREATE TABLE IF NOT EXISTS profisee_items (code TEXT PRIMARY KEY, data TEXT NOT NULL, page TEXT, synced_at TEXT NOT NULL)');
 
   // UC-08 Scan items to a job (1.12.2026, Jakob's "Process flow for scanning of Items"). BC's standard Item References
   // (type Bar Code) map a barcode to an item; the scan page posts job journal lines with lot or serial no.
