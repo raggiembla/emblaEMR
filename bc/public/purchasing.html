@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Clinic Purchasing · Business Central</title>
+  <!--
+    Clinic Purchasing workspace (1.12.2026). Replaces the remaining Purchase Module (ForMotion) screens: Order history,
+    Job summary and Received devices, plus links to New order (purchase-request.html) and Consume from stock
+    (scan-to-job.html). Users complained the PM wastes space and looks dated, so this page is full width and dense:
+    one slim header with the job context, cues that filter, one compact sortable table, details in a side panel instead
+    of tall expanding rows. Everything maps to standard BC: Role Center cues, list page with filters and FactBox,
+    card page parts. The EMR opens it with ?job=<BC job no.>&resource=<the CPO>; #history, #job or #devices picks the view.
+  -->
+  <style>
+    :root {
+      --bg: #f5f6f8; --surface: #ffffff; --surface2: #f9fafb; --ink: #1b1d21; --muted: #5f6672; --faint: #8a919c;
+      --line: #e4e7ec; --line2: #eef0f3; --accent: #0f6cbd; --accent-ink: #ffffff; --accent-soft: #e8f1fb;
+      --good: #107c41; --good-soft: #e7f4ec; --bad: #c4314b; --bad-soft: #fbeaed; --warn: #9a6700; --warn-soft: #fdf3dc;
+      --neutral-soft: #eef0f3; --shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 1px 3px rgba(16, 24, 40, .08);
+      --row: 36px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f1216; --surface: #171b21; --surface2: #1c2128; --ink: #e7eaee; --muted: #a3abb6; --faint: #7d8693;
+        --line: #2a313a; --line2: #222830; --accent: #4ea1f3; --accent-ink: #0b1220; --accent-soft: #15283d;
+        --good: #5cc28d; --good-soft: #13291f; --bad: #f2838f; --bad-soft: #351820; --warn: #e6c05c; --warn-soft: #2f2712;
+        --neutral-soft: #222830; --shadow: none;
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+    button, input, select { font: inherit; color: inherit; }
+    a { color: var(--accent); text-decoration: none; } a:hover { text-decoration: underline; }
+
+    /* Header: one slim bar with context and the two actions that leave this page */
+    header { position: sticky; top: 0; z-index: 20; background: var(--surface); border-bottom: 1px solid var(--line); }
+    .bar { display: flex; align-items: center; gap: 16px; padding: 8px 20px; flex-wrap: wrap; }
+    .brand { display: flex; align-items: baseline; gap: 8px; margin-right: 8px; white-space: nowrap; }
+    .brand b { font-size: 15px; font-weight: 650; }
+    .brand span { color: var(--faint); font-size: 12px; }
+    .ctx { display: flex; gap: 6px; flex-wrap: wrap; }
+    .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--neutral-soft); white-space: nowrap; }
+    .chip i { font-style: normal; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+    .chip b { font-weight: 600; }
+    .spacer { flex: 1; }
+    .btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--line);
+      background: var(--surface); cursor: pointer; white-space: nowrap; }
+    .btn:hover { background: var(--surface2); text-decoration: none; }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+    .btn.primary:hover { filter: brightness(1.07); }
+    .btn.ghost { border-color: transparent; background: transparent; }
+    .tabs { display: flex; gap: 2px; padding: 0 12px; }
+    .tab { position: relative; border: 0; background: none; padding: 8px 10px 10px; cursor: pointer; color: var(--muted); font-weight: 600; }
+    .tab:hover { color: var(--ink); }
+    .tab[aria-selected=true] { color: var(--ink); }
+    .tab[aria-selected=true]::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--accent); }
+    .tab .n { margin-left: 6px; font-weight: 600; font-size: 11px; padding: 0 6px; border-radius: 999px; background: var(--neutral-soft); color: var(--muted); }
+
+    main { padding: 16px 20px 40px; }
+    .view[hidden] { display: none; }
+    h2 { font-size: 13px; font-weight: 650; margin: 0; }
+    .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); }
+    .card > .head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line2); flex-wrap: wrap; }
+    .muted { color: var(--muted); } .faint { color: var(--faint); } .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; }
+
+    /* Cues: BC Role Center tiles; a click filters the list */
+    .cues { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .cue { text-align: left; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 10px 14px; cursor: pointer; box-shadow: var(--shadow); }
+    .cue:hover { border-color: var(--accent); }
+    .cue[aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); }
+    .cue .v { display: block; font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.2; }
+    .cue .l { color: var(--muted); font-size: 12px; }
+    .cue.bad .v { color: var(--bad); } .cue.warn .v { color: var(--warn); } .cue.good .v { color: var(--good); }
+
+    /* Filter bar: everything in one row */
+    .filters { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid var(--line2); }
+    .search { position: relative; flex: 1 1 240px; max-width: 360px; }
+    .search input { width: 100%; height: 30px; padding: 0 10px 0 30px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+    .search::before { content: '⌕'; position: absolute; left: 10px; top: 4px; color: var(--faint); font-size: 15px; }
+    select.f { height: 30px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 0 8px; }
+    .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+    .seg button { border: 0; background: var(--surface); padding: 0 10px; height: 28px; cursor: pointer; color: var(--muted); }
+    .seg button + button { border-left: 1px solid var(--line); }
+    .seg button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+    .count { color: var(--muted); margin-left: auto; white-space: nowrap; }
+
+    /* Dense list */
+    .tablewrap { overflow: auto; max-height: calc(100vh - 290px); min-height: 160px; }
+    table { width: 100%; border-collapse: separate; border-spacing: 0; }
+    th, td { height: var(--row); padding: 0 12px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--line2); }
+    th { position: sticky; top: 0; z-index: 1; background: var(--surface2); color: var(--muted); font-weight: 600; font-size: 12px; cursor: pointer; user-select: none; }
+    th.nosort { cursor: default; }
+    th[data-dir=asc]::after { content: ' ↑'; } th[data-dir=desc]::after { content: ' ↓'; }
+    tbody tr { cursor: pointer; }
+    tbody tr:hover td { background: var(--surface2); }
+    tbody tr[aria-selected=true] td { background: var(--accent-soft); }
+    td.desc { max-width: 380px; overflow: hidden; text-overflow: ellipsis; }
+    tr.group td { background: var(--bg); font-weight: 600; cursor: default; height: 32px; }
+    tr.group:hover td { background: var(--bg); }
+    .empty { padding: 28px; text-align: center; color: var(--muted); }
+
+    .pill { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+    .pill::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .st-Requested, .st-ToBeOrdered { background: var(--neutral-soft); color: var(--muted); }
+    .st-Ordered { background: var(--accent-soft); color: var(--accent); }
+    .st-Received { background: var(--good-soft); color: var(--good); }
+    .st-OnHold { background: var(--warn-soft); color: var(--warn); }
+    .st-Delayed, .st-Canceled { background: var(--bad-soft); color: var(--bad); }
+    .tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--neutral-soft); color: var(--muted); margin-left: 6px; }
+    .tag.acute { background: var(--bad-soft); color: var(--bad); }
+
+    /* Side panel (BC FactBox / card preview) */
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+    .layout.with-panel { grid-template-columns: minmax(0, 1fr) 360px; }
+    aside.panel { align-self: start; position: sticky; top: 108px; }
+    aside.panel .body { padding: 12px 14px; }
+    .kv { display: grid; grid-template-columns: 120px 1fr; gap: 6px 10px; margin: 0; }
+    .kv dt { color: var(--muted); } .kv dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+    .timeline { list-style: none; margin: 14px 0 0; padding: 0; }
+    .timeline li { position: relative; padding: 0 0 12px 20px; }
+    .timeline li::before { content: ''; position: absolute; left: 4px; top: 5px; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--line); background: var(--surface); }
+    .timeline li.done::before { border-color: var(--good); background: var(--good); }
+    .timeline li.late::before { border-color: var(--bad); background: var(--bad); }
+    .timeline li:not(:last-child)::after { content: ''; position: absolute; left: 8px; top: 16px; bottom: 0; width: 2px; background: var(--line); }
+    .timeline small { display: block; color: var(--muted); }
+    .reason { margin-top: 10px; padding: 8px 10px; border-radius: 6px; background: var(--warn-soft); color: var(--warn); }
+
+    /* Job summary */
+    .summary-head { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px 20px; padding: 12px 14px; }
+    .summary-head div span { display: block; color: var(--muted); font-size: 12px; }
+    .summary-head div b { font-weight: 600; }
+    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(480px, 1fr)); gap: 14px; margin-top: 14px; }
+    .bar-meter { height: 8px; border-radius: 999px; background: var(--neutral-soft); overflow: hidden; display: flex; margin: 0 14px 12px; }
+    .bar-meter span { display: block; height: 100%; }
+    .legend { display: flex; gap: 14px; padding: 0 14px 12px; color: var(--muted); font-size: 12px; flex-wrap: wrap; }
+    .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
+
+    /* With the side panel open, the list drops the columns the panel shows anyway */
+    .with-panel .opt { display: none; }
+    .with-panel td.desc { max-width: 260px; }
+    .msg { padding: 10px 14px; border-radius: 8px; background: var(--bad-soft); color: var(--bad); margin-bottom: 12px; }
+    @media (max-width: 1100px) { .layout.with-panel { grid-template-columns: minmax(0, 1fr); } aside.panel { position: static; } }
+    @media (max-width: 640px) {
+      .bar, main { padding-left: 12px; padding-right: 12px; }
+      .bar { gap: 8px; }
+      .ctx { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
+      .tabs { overflow-x: auto; }
+      .cues { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid2 { grid-template-columns: 1fr; }
+      .filters > * { flex: 1 1 100%; max-width: none; }
+      .filters .seg { display: flex; } .filters .seg button { flex: 1; }
+      .tablewrap { max-height: none; }
+      .opt { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="bar">
+      <div class="brand"><b>Clinic Purchasing</b><span>Business Central (simulated)</span></div>
+      <div class="ctx" id="ctx"></div>
+      <div class="spacer"></div>
+      <a class="btn" id="consumeLink">⎘ Consume from stock</a>
+      <a class="btn primary" id="newOrderLink">＋ New order</a>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab" role="tab" data-view="history">Order history<span class="n" id="nHistory"></span></button>
+      <button class="tab" role="tab" data-view="job">Job summary</button>
+      <button class="tab" role="tab" data-view="devices">Received devices<span class="n" id="nDevices"></span></button>
+    </nav>
+  </header>
+
+  <main>
+    <div id="msg"></div>
+
+    <!-- Order history -->
+    <section class="view" id="v-history">
+      <div class="cues" id="cues"></div>
+      <div class="layout" id="historyLayout">
+        <div class="card">
+          <div class="filters">
+            <div class="search"><input id="q" type="search" placeholder="Item, item no., vendor, job or PO"></div>
+            <div class="seg" id="scope">
+              <button data-scope="job">This job</button><button data-scope="patient">This patient</button><button data-scope="all">All clinic</button>
+            </div>
+            <select class="f" id="fStatus"><option value="">All statuses</option></select>
+            <select class="f" id="fVendor"><option value="">All vendors</option></select>
+            <select class="f" id="fClinician"><option value="">All clinicians</option></select>
+            <label class="muted"><input type="checkbox" id="groupByJob"> Group by job</label>
+            <button class="btn ghost" id="exportCsv">⤓ Export</button>
+            <span class="count" id="count"></span>
+          </div>
+          <div class="tablewrap"><table id="historyTable">
+            <thead><tr>
+              <th data-k="jobNo">Job</th><th data-k="description">Item</th><th data-k="displayStatus">Status</th><th data-k="itemNo" class="opt">Item no.</th>
+              <th data-k="vendor">Vendor</th><th data-k="quantity" class="num">Qty</th><th data-k="lineAmount" class="num">Amount</th>
+              <th data-k="requestedDate" class="opt">Requested</th><th data-k="expectedDate">Expected</th><th data-k="deliveredDate">Delivered</th>
+              <th data-k="resourceNo" class="opt">CPO</th>
+            </tr></thead>
+            <tbody></tbody>
+          </table></div>
+        </div>
+        <aside class="panel card" id="panel" hidden></aside>
+      </div>
+    </section>
+
+    <!-- Job summary -->
+    <section class="view" id="v-job" hidden>
+      <div class="card" id="jobHead"></div>
+      <div class="grid2">
+        <div class="card">
+          <div class="head"><h2>Orders</h2><span class="faint" id="jobOrdersCount"></span></div>
+          <div class="tablewrap"><table><thead><tr>
+            <th class="nosort">Item</th><th class="nosort">Vendor</th><th class="nosort num">Qty</th><th class="nosort num">Amount</th>
+            <th class="nosort">Expected</th><th class="nosort">Status</th></tr></thead><tbody id="jobOrders"></tbody></table></div>
+        </div>
+        <div class="card">
+          <div class="head"><h2>Consumed from stock</h2><span class="faint" id="jobUsageCount"></span></div>
+          <div class="tablewrap"><table><thead><tr>
+            <th class="nosort">Item</th><th class="nosort">Lot / serial</th><th class="nosort num">Qty</th><th class="nosort num">Amount</th>
+            <th class="nosort">Posted</th><th class="nosort">By</th></tr></thead><tbody id="jobUsage"></tbody></table></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Received devices -->
+    <section class="view" id="v-devices" hidden>
+      <div class="card">
+        <div class="head">
+          <h2>Received devices for this patient</h2><span class="faint" id="devCount"></span>
+          <div class="spacer"></div>
+          <div class="search" style="max-width:280px"><input id="devQ" type="search" placeholder="Item, serial or lot"></div>
+          <a class="btn" id="returnsLink" target="_blank" rel="noopener" title="Returns are handled in the Return app (Power App)">↩ Returns ↗</a>
+        </div>
+        <div class="tablewrap"><table><thead><tr>
+          <th class="nosort">Item</th><th class="nosort">Item no.</th><th class="nosort">Lot / serial</th><th class="nosort num">Qty</th>
+          <th class="nosort">How</th><th class="nosort">Date</th><th class="nosort">Reference</th><th class="nosort"></th></tr></thead>
+          <tbody id="devices"></tbody></table></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    const BASE = location.pathname.startsWith('/bc') ? '/bc' : '';
+    const $ = (id) => document.getElementById(id);
+    const el = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text ?? '', className: cls ?? '' });
+    const money = (n) => (n ?? 0).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+    const d10 = (s) => (s ? String(s).slice(0, 10) : '');
+    const params = new URLSearchParams(location.search);
+    const jobNo = params.get('job') ?? '';
+    const resourceNo = params.get('resource') ?? '';
+    const RETURNS_URL = 'https://apps.powerapps.com/'; // placeholder for the Return app (Power App), per Einar 20.11
+    const STATUSES = ['Requested', 'On Hold', 'To Be Ordered', 'Ordered', 'Delayed', 'Received', 'Canceled'];
+
+    const state = { scope: params.get('scope') ?? 'patient', data: null, cue: '', sort: { k: 'createdAt', dir: 'desc' }, selected: Number(params.get('line')) || null };
+    const pill = (s) => el('span', s, `pill st-${s.replace(/\s/g, '')}`);
+    const resName = (no) => state.data?.resources.find((r) => r.no === no)?.name ?? no ?? '';
+
+    const qs = (extra) => `?job=${encodeURIComponent(jobNo)}${resourceNo ? `&resource=${encodeURIComponent(resourceNo)}` : ''}${extra ?? ''}`;
+    $('newOrderLink').href = `purchase-request.html${qs()}`;
+    $('consumeLink').href = `scan-to-job.html${qs()}`;
+    $('returnsLink').href = RETURNS_URL;
+
+    async function load() {
+      if (!jobNo) { $('msg').replaceChildren(el('div', 'Open this page from the EMR: it needs ?job=<BC job no.>', 'msg')); return; }
+      const r = await fetch(`${BASE}/purchasing/workspace${qs(`&scope=${state.scope}`)}`);
+      const body = await r.json();
+      if (!r.ok) { $('msg').replaceChildren(el('div', body.error ?? `Error ${r.status}`, 'msg')); return; }
+      state.data = body;
+      for (const l of body.lines) l.deliveredDate = d10(l.receivedAt);
+      renderHeader(); fillFilters(); renderAll();
+    }
+
+    function renderHeader() {
+      const { job, jobs } = state.data;
+      const chip = (k, v, title) => { const c = el('span', '', 'chip'); c.title = title ?? ''; c.append(el('i', k), el('b', v)); return c; };
+      $('ctx').replaceChildren(
+        chip('Job', job.no, job.description ?? ''),
+        chip('Patient', job.customerName ?? (job.emrPatientId ?? '').slice(0, 8), job.emrPatientId ?? ''),
+        chip('Case', job.emrCaseNo ?? '–'),
+        chip('Location', job.locationCode ?? 'MAIN'),
+        ...(resourceNo ? [chip('CPO', resName(resourceNo) || resourceNo)] : []),
+      );
+      document.title = `${job.no} · Clinic Purchasing`;
+      $('nDevices').textContent = devices().length || '';
+      void jobs;
+    }
+
+    function fillFilters() {
+      const opts = (sel, values, label) => {
+        const cur = sel.value;
+        sel.replaceChildren(el('option', label), ...values.map((v) => Object.assign(el('option', v.label ?? v), { value: v.value ?? v })));
+        sel.firstChild.value = '';
+        sel.value = values.some((v) => (v.value ?? v) === cur) ? cur : '';
+      };
+      const lines = state.data.lines;
+      opts($('fStatus'), STATUSES.filter((s) => lines.some((l) => l.displayStatus === s)), 'All statuses');
+      opts($('fVendor'), [...new Set(lines.map((l) => l.vendor))].sort(), 'All vendors');
+      opts($('fClinician'), [...new Set(lines.map((l) => l.resourceNo).filter(Boolean))].sort().map((v) => ({ value: v, label: resName(v) || v })), 'All clinicians');
+      for (const b of $('scope').children) b.setAttribute('aria-pressed', String(b.dataset.scope === state.scope));
+    }
+
+    // ---------- Order history ----------
+    const CUES = [
+      { key: 'open', label: 'Open lines', test: (l) => !['Received', 'Canceled'].includes(l.status) },
+      { key: 'tbo', label: 'To be ordered', test: (l) => l.status === 'To Be Ordered' || l.status === 'Requested' },
+      { key: 'hold', label: 'On hold', test: (l) => l.status === 'On Hold', cls: 'warn' },
+      { key: 'delayed', label: 'Delayed', test: (l) => l.delayed, cls: 'bad' },
+      { key: 'unconfirmed', label: 'Awaiting vendor date', test: (l) => l.status === 'Ordered' && !l.promisedDate },
+      { key: 'received', label: 'Received', test: (l) => l.status === 'Received', cls: 'good' },
+    ];
+
+    function filteredLines() {
+      const q = $('q').value.trim().toLowerCase();
+      const st = $('fStatus').value, ven = $('fVendor').value, cl = $('fClinician').value;
+      const cue = CUES.find((c) => c.key === state.cue);
+      const rows = state.data.lines.filter((l) =>
+        (!q || [l.description, l.itemNo, l.vendor, l.jobNo, l.poNo, l.requestNo, l.vendorItemNo].some((v) => String(v ?? '').toLowerCase().includes(q)))
+        && (!st || l.displayStatus === st) && (!ven || l.vendor === ven) && (!cl || l.resourceNo === cl) && (!cue || cue.test(l)));
+      const { k, dir } = state.sort;
+      const sgn = dir === 'asc' ? 1 : -1;
+      return rows.sort((a, b) => {
+        const x = a[k] ?? '', y = b[k] ?? '';
+        return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y))) * sgn || (b.id - a.id);
+      });
+    }
+
+    function renderCues() {
+      const lines = state.data.lines;
+      $('cues').replaceChildren(...CUES.map((c) => {
+        const b = el('button', '', `cue ${c.cls ?? ''}`);
+        b.setAttribute('aria-pressed', String(state.cue === c.key));
+        b.append(el('span', String(lines.filter(c.test).length), 'v'), el('span', c.label, 'l'));
+        b.onclick = () => { state.cue = state.cue === c.key ? '' : c.key; renderHistory(); };
+        return b;
+      }));
+    }
+
+    function historyRow(l) {
+      const tr = document.createElement('tr');
+      tr.setAttribute('aria-selected', String(state.selected === l.id));
+      const item = el('td', l.description ?? l.itemNo, 'desc'); item.title = l.description ?? '';
+      if (l.acute) item.append(el('span', 'Acute', 'tag acute'));
+      if (l.orderedOnWebsite) item.append(el('span', 'Web', 'tag'));
+      const status = el('td'); status.append(pill(l.displayStatus));
+      const expected = el('td', l.expectedDate ?? '');
+      if (l.delayed) expected.style.color = 'var(--bad)';
+      tr.append(el('td', l.jobNo, 'mono'), item, status, el('td', l.itemNo, 'mono opt'), el('td', l.vendor),
+        el('td', String(l.quantity), 'num'), el('td', money(l.lineAmount), 'num'),
+        el('td', l.requestedDate ?? '', 'opt'), expected, el('td', l.deliveredDate), el('td', resName(l.resourceNo), 'opt'));
+      tr.onclick = () => { state.selected = state.selected === l.id ? null : l.id; renderHistory(); };
+      return tr;
+    }
+
+    function renderHistory() {
+      renderCues();
+      const rows = filteredLines();
+      const tbody = $('historyTable').tBodies[0];
+      const out = [];
+      if ($('groupByJob').checked) {
+        const groups = new Map();
+        for (const l of rows) groups.set(l.jobNo, [...(groups.get(l.jobNo) ?? []), l]);
+        for (const [no, ls] of groups) {
+          const g = el('tr', '', 'group'); const td = el('td');
+          td.colSpan = 11;
+          const job = state.data.jobs.find((j) => j.no === no);
+          td.textContent = `${no}  ·  ${job?.caseNo ?? ''}  ·  ${ls.length} line${ls.length === 1 ? '' : 's'}  ·  ${money(ls.reduce((s, l) => s + l.lineAmount, 0))}`;
+          g.append(td); out.push(g, ...ls.map(historyRow));
+        }
+      } else out.push(...rows.map(historyRow));
+      if (!out.length) { const tr = el('tr'); const td = el('td', 'No order lines match. Clear a filter, or start a New order.', 'empty'); td.colSpan = 11; tr.append(td); out.push(tr); }
+      tbody.replaceChildren(...out);
+      $('count').textContent = `${rows.length} of ${state.data.lines.length} lines`;
+      $('nHistory').textContent = state.data.lines.length || '';
+      for (const th of $('historyTable').tHead.rows[0].cells) th.dataset.dir = th.dataset.k === state.sort.k ? state.sort.dir : '';
+      renderPanel();
+    }
+
+    function renderPanel() {
+      const l = state.data.lines.find((x) => x.id === state.selected);
+      $('historyLayout').classList.toggle('with-panel', !!l);
+      $('panel').hidden = !l;
+      if (!l) return;
+      const head = el('div', '', 'head');
+      const close = el('button', '✕', 'btn ghost'); close.onclick = () => { state.selected = null; renderHistory(); };
+      head.append(el('h2', l.description ?? l.itemNo), el('div', '', 'spacer'), close);
+      const kv = el('dl', '', 'kv');
+      const add = (k, v) => { if (v === null || v === undefined || v === '') return; kv.append(el('dt', k), el('dd', String(v))); };
+      add('Status', l.displayStatus); add('Item no.', l.itemNo); add('Vendor item no.', l.vendorItemNo); add('Vendor', l.vendor);
+      add('Quantity', `${l.quantity} PCS`); add('Unit cost', money(l.unitCost)); add('Amount', money(l.lineAmount));
+      add('Job', l.jobNo); add('CPO', resName(l.resourceNo)); add('Request', l.requestNo); add('Purchase order', l.poNo);
+      add('Delivery', l.deliveryTo); add('Instructions', l.deliveryNote);
+      add('Sent to vendor', l.poNo ? (l.sentToVendor ? 'Yes' : 'No, ordered on website') : null);
+      const steps = [
+        ['Requested', d10(l.createdAt), true],
+        ['Ordered', d10(l.orderDate), !!l.orderDate],
+        ['Vendor confirmed', l.promisedDate ? `Promised ${l.promisedDate}` : '', !!l.promisedDate],
+        ['Received', l.deliveredDate || (l.expectedDate ? `Expected ${l.expectedDate}` : ''), !!l.deliveredDate],
+      ];
+      const tl = el('ol', '', 'timeline');
+      for (const [label, when, done] of steps) {
+        const li = el('li', label, done ? 'done' : (label === 'Received' && l.delayed ? 'late' : ''));
+        if (when) li.append(el('small', when));
+        tl.append(li);
+      }
+      const body = el('div', '', 'body');
+      body.append(kv, tl);
+      if (l.reason && l.status === 'On Hold') body.append(el('div', `On hold: ${l.reason}`, 'reason'));
+      if (l.delayed) body.append(el('div', `Delayed: expected ${l.expectedDate}, not received. Ask the vendor or Procurement.`, 'reason'));
+      $('panel').replaceChildren(head, body);
+    }
+
+    // ---------- Job summary ----------
+    function renderJob() {
+      const { job, lines, usage } = state.data;
+      const mine = lines.filter((l) => l.jobNo === job.no);
+      const used = usage.filter((u) => u.jobNo === job.no);
+      const sum = (xs, f) => xs.reduce((s, x) => s + f(x), 0);
+      const live = mine.filter((l) => l.status !== 'Canceled');
+      const received = sum(live.filter((l) => l.status === 'Received'), (l) => l.lineAmount);
+      const ordered = sum(live.filter((l) => l.status === 'Ordered'), (l) => l.lineAmount);
+      const waiting = sum(live.filter((l) => !['Ordered', 'Received'].includes(l.status)), (l) => l.lineAmount);
+      const consumed = sum(used, (u) => u.quantity * u.unitPrice);
+      const head = el('div', '', 'summary-head');
+      const f = (k, v) => { const d = el('div'); d.append(el('span', k), el('b', v)); return d; };
+      head.append(f('Job', `${job.no} · ${job.status}`), f('Case', job.emrCaseNo ?? '–'), f('Description', job.description ?? '–'),
+        f('Created', d10(job.createdAt)), f('Ordered + requested', money(received + ordered + waiting)),
+        f('Received', money(received)), f('Consumed from stock', money(consumed)),
+        f('Delayed lines', String(mine.filter((l) => l.delayed).length)));
+      const total = received + ordered + waiting || 1;
+      const meter = el('div', '', 'bar-meter');
+      for (const [v, c] of [[received, 'var(--good)'], [ordered, 'var(--accent)'], [waiting, 'var(--faint)']]) {
+        const s = el('span'); s.style.width = `${(v / total) * 100}%`; s.style.background = c; meter.append(s);
+      }
+      const legend = el('div', '', 'legend');
+      for (const [t, c] of [['Received', 'var(--good)'], ['Ordered', 'var(--accent)'], ['Not yet ordered', 'var(--faint)']]) {
+        const s = el('span'); const i = el('i'); i.style.background = c; s.append(i, t); legend.append(s);
+      }
+      const h = el('div', '', 'head'); h.append(el('h2', `Job summary ${job.no}`));
+      $('jobHead').replaceChildren(h, head, meter, legend);
+
+      $('jobOrdersCount').textContent = `${mine.length} lines`;
+      $('jobOrders').replaceChildren(...(mine.length ? mine.map((l) => {
+        const tr = el('tr'); const st = el('td'); st.append(pill(l.displayStatus));
+        const d = el('td', l.description ?? l.itemNo, 'desc'); d.title = `${l.itemNo} · ${l.description ?? ''}`;
+        tr.append(d, el('td', l.vendor), el('td', String(l.quantity), 'num'), el('td', money(l.lineAmount), 'num'), el('td', l.expectedDate ?? ''), st);
+        tr.onclick = () => { state.selected = l.id; show('history'); };
+        return tr;
+      }) : [emptyRow(6, 'No orders on this job yet.')]));
+      $('jobUsageCount').textContent = `${used.length} entries`;
+      $('jobUsage').replaceChildren(...(used.length ? used.map((u) => {
+        const tr = el('tr'); const d = el('td', u.description, 'desc'); d.title = `${u.itemNo} · ${u.description}`;
+        tr.append(d, el('td', u.serialNo ?? u.lotNo ?? '–', 'mono'), el('td', String(u.quantity), 'num'),
+          el('td', money(u.quantity * u.unitPrice), 'num'), el('td', d10(u.postedAt)), el('td', resName(u.resourceNo) || u.source));
+        return tr;
+      }) : [emptyRow(6, 'Nothing consumed from stock on this job.')]));
+    }
+
+    // ---------- Received devices ----------
+    // A device the patient got: a received purchase line, or an item posted (consumed/scanned) to one of the jobs.
+    function devices() {
+      const { lines, usage } = state.data;
+      return [
+        ...lines.filter((l) => l.status === 'Received').map((l) => ({ jobNo: l.jobNo, description: l.description, itemNo: l.itemNo,
+          id: null, qty: l.quantity, how: 'Purchase receipt', date: l.deliveredDate, ref: l.poNo })),
+        ...usage.map((u) => ({ jobNo: u.jobNo, description: u.description, itemNo: u.itemNo, id: u.serialNo ?? u.lotNo,
+          qty: u.quantity, how: u.source === 'Scan' ? 'Scanned to job' : 'From stock', date: d10(u.postedAt), ref: u.location })),
+      ];
+    }
+
+    function renderDevices() {
+      const q = $('devQ').value.trim().toLowerCase();
+      const all = devices();
+      const rows = all.filter((d) => !q || [d.description, d.itemNo, d.id].some((v) => String(v ?? '').toLowerCase().includes(q)));
+      $('devCount').textContent = `${rows.length} device${rows.length === 1 ? '' : 's'} on ${state.data.jobs.length} job${state.data.jobs.length === 1 ? '' : 's'}`;
+      const out = [];
+      for (const job of state.data.jobs) {
+        const ds = rows.filter((d) => d.jobNo === job.no);
+        if (!ds.length) continue;
+        const g = el('tr', '', 'group'); const td = el('td'); td.colSpan = 8;
+        td.textContent = `${job.no}  ·  ${job.caseNo ?? ''}  ·  ordered ${d10(job.createdAt)}  ·  ${job.location}${job.no === jobNo ? '  ·  this job' : ''}`;
+        g.append(td); out.push(g);
+        for (const d of ds) {
+          const tr = el('tr'); tr.style.cursor = 'default';
+          const ret = el('td'); const a = el('a', 'Return ↗'); a.href = RETURNS_URL; a.target = '_blank'; a.rel = 'noopener'; ret.append(a);
+          const desc = el('td', d.description, 'desc'); desc.title = d.description;
+          tr.append(desc, el('td', d.itemNo, 'mono'), el('td', d.id ?? '–', 'mono'), el('td', String(d.qty), 'num'), el('td', d.how),
+            el('td', d.date), el('td', d.ref ?? '', 'mono'), ret);
+          out.push(tr);
+        }
+      }
+      $('devices').replaceChildren(...(out.length ? out : [emptyRow(8, 'No devices received for this patient yet.')]));
+    }
+
+    const emptyRow = (n, text) => { const tr = el('tr'); const td = el('td', text, 'empty'); td.colSpan = n; tr.append(td); return tr; };
+
+    function renderAll() { renderHistory(); renderJob(); renderDevices(); }
+
+    function show(view) {
+      for (const t of document.querySelectorAll('.tab')) t.setAttribute('aria-selected', String(t.dataset.view === view));
+      for (const v of ['history', 'job', 'devices']) $(`v-${v}`).hidden = v !== view;
+      if (location.hash !== `#${view}`) history.replaceState(null, '', `#${view}`);
+      if (state.data && view === 'history') renderHistory();
+    }
+
+    for (const t of document.querySelectorAll('.tab')) t.onclick = () => show(t.dataset.view);
+    for (const b of $('scope').children) b.onclick = () => { state.scope = b.dataset.scope; state.selected = null; load(); };
+    for (const id of ['q', 'fStatus', 'fVendor', 'fClinician', 'groupByJob']) $(id).addEventListener('input', () => renderHistory());
+    $('devQ').addEventListener('input', renderDevices);
+    for (const th of $('historyTable').tHead.rows[0].cells) th.onclick = () => {
+      const k = th.dataset.k;
+      state.sort = { k, dir: state.sort.k === k && state.sort.dir === 'asc' ? 'desc' : 'asc' };
+      renderHistory();
+    };
+    $('exportCsv').onclick = () => {
+      const cols = ['jobNo', 'requestNo', 'poNo', 'itemNo', 'description', 'vendor', 'quantity', 'unitCost', 'lineAmount', 'requestedDate', 'expectedDate', 'deliveredDate', 'resourceNo', 'displayStatus'];
+      const csv = [cols.join(','), ...filteredLines().map((l) => cols.map((c) => `"${String(l[c] ?? '').replace(/"/g, '""')}"`).join(','))].join('\r\n');
+      const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), download: `order-history-${jobNo}.csv` });
+      a.click(); URL.revokeObjectURL(a.href);
+    };
+    addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.selected) { state.selected = null; renderHistory(); } });
+
+    show(['history', 'job', 'devices'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'history');
+    load();
+  </script>
+</body>
+</html>

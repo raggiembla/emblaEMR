@@ -777,6 +777,43 @@ app.post('/purchasing/requests', route((req) => {
   });
 }));
 
+// ---- Clinic Purchasing workspace (1.12.2026): Order history, Job summary, Received devices ----
+// Replaces the remaining Purchase Module (ForMotion) screens with one BC page, /purchasing.html?job=&resource=.
+// One call gives the page everything for its scope; the page filters, sorts and groups in the browser.
+//   scope=job      the job's lines           scope=patient  all jobs of the job's patient (default)
+//   scope=all      every line in the clinic (latest 500)
+// "Delayed" (a PM status) is derived: ordered, not received, and the expected date (promised, else requested) passed.
+app.get('/purchasing/workspace', route((req) => {
+  const job = getJob(String(req.query.job ?? ''));
+  const scope = ['job', 'patient', 'all'].includes(req.query.scope) ? req.query.scope : 'patient';
+  const today = new Date().toISOString().slice(0, 10);
+  const patientJobs = job.emr_patient_id
+    ? db.prepare('SELECT * FROM jobs WHERE emr_patient_id = ? ORDER BY created_at DESC').all(job.emr_patient_id)
+    : [job];
+  const jobNos = scope === 'job' ? [job.no] : patientJobs.map((j) => j.no);
+  const inJobs = `IN (${jobNos.map(() => '?').join(',')})`;
+  const lines = (scope === 'all' ? requestLines() : requestLines(`WHERE r.job_no ${inJobs}`, ...jobNos)).slice(0, 500).map((l) => {
+    const expected = l.promisedDate ?? l.requestedDate;
+    const delayed = l.status === 'Ordered' && !!expected && expected < today;
+    return { ...l, expectedDate: expected, delayed, displayStatus: delayed ? 'Delayed' : l.status };
+  });
+  const usage = db.prepare(
+    `SELECT e.id, e.job_no AS jobNo, e.item_no AS itemNo, i.description, e.qty AS quantity, e.unit_price AS unitPrice,
+            e.serial_no AS serialNo, e.lot_no AS lotNo, COALESCE(e.source, 'EMR') AS source, e.location, e.posted_at AS postedAt,
+            e.resource_no AS resourceNo
+     FROM job_ledger_entries e JOIN items i ON i.no = e.item_no WHERE e.job_no ${inJobs} ORDER BY e.id DESC`,
+  ).all(...jobNos);
+  const customer = db.prepare('SELECT name FROM customers WHERE no = ?').get(job.customer_no);
+  return {
+    today, scope,
+    job: { ...jobJson(job), customerName: customer?.name ?? null },
+    jobs: patientJobs.map((j) => ({ no: j.no, description: j.description, status: j.status, createdAt: j.created_at,
+      location: j.clinic_code ?? 'MAIN', caseNo: j.emr_case_no ?? null })),
+    resources: db.prepare('SELECT no, name FROM resources ORDER BY no').all(),
+    lines, usage,
+  };
+}));
+
 // The lines for a job (the CPO's page) or all of them (Procurement's page).
 app.get('/purchasing/requestLines', route((req) =>
   (req.query.job ? requestLines('WHERE r.job_no = ?', String(req.query.job)) : requestLines()).slice(0, 300)));

@@ -36,6 +36,18 @@ export function ScanToJobButton({ jobNo }: { jobNo: string }) {
   );
 }
 
+// BC's Clinic Purchasing workspace (Order history, Job summary, Received devices), replacing the rest of the Purchase Module.
+export function PurchasingWorkspaceButton({ jobNo }: { jobNo: string }) {
+  const { session, can } = useSession();
+  if (!can('orders.write') && !can('billing.write')) return null;
+  return (
+    <a className="pc-btn" href={bcPage('purchasing.html', { job: jobNo, resource: resourceNo(session.user.name) })}
+      target="_blank" rel="noreferrer" title={`Business Central's Clinic Purchasing for job ${jobNo}: order history, job summary, received devices`}>
+      ☰ Orders &amp; devices ↗
+    </a>
+  );
+}
+
 interface JobItem { itemNo: string; itemDescription: string; quantity: number; totalCost: number; source: string }
 
 /** GetItemJobs, compact: how many items are on the BC job and what they cost. */

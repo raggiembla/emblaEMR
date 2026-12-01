@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router';
 import { postJson, useApi, usePolling } from '../api';
 import { Card, MessagePill, Status, StatusPill } from '../components';
 import { MESSAGE_LABEL, ORDER_FLOW, STATUS_LABEL, TYPE_LABEL, date, dateTime, money } from '../format';
-import { BcPurchaseStatuses, OrderInBcButton, ScanToJobButton } from '../BcPurchases';
+import { BcPurchaseStatuses, OrderInBcButton, PurchasingWorkspaceButton, ScanToJobButton } from '../BcPurchases';
 import { useSession } from '../session';
 import type { BcJob, Order, OrderType } from '../types';
 
@@ -297,6 +297,7 @@ function BusinessCentral({ order, canRetry, onRetry }: { order: Order; canRetry:
               <div className="pc-order-bc">
                 <OrderInBcButton jobNo={jobNo} />
                 <ScanToJobButton jobNo={jobNo} />
+                <PurchasingWorkspaceButton jobNo={jobNo} />
               </div>
             )}
             <Status {...job} />
