@@ -3,8 +3,8 @@ import { Link, useParams } from 'react-router';
 import { postJson, useApi, usePolling } from '../api';
 import { Card, MessagePill, Status, StatusPill } from '../components';
 import { MESSAGE_LABEL, ORDER_FLOW, STATUS_LABEL, TYPE_LABEL, date, dateTime, money } from '../format';
-import { useSession } from '../session';
 import { BcPurchaseStatuses, OrderInBcButton, ScanToJobButton } from '../BcPurchases';
+import { useSession } from '../session';
 import type { BcJob, Order, OrderType } from '../types';
 
 // Typical measurements a CPO takes for each kind of device. Free text is allowed too.
