@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { postJson, useApi } from '../api';
 import { Card, OrderTable, Status } from '../components';
 import { TYPE_LABEL, money } from '../format';
@@ -11,7 +11,10 @@ const SIDES = ['', 'Left', 'Right', 'Bilateral'];
 export default function PatientOrders({ id, tags }: { id: string; tags: Tag[] }) {
   const { can } = useSession();
   const orders = useApi<OrderSummary[]>(`/patients/${id}/orders`);
-  const [creating, setCreating] = useState(false);
+  // The form is open while the URL has ?new=1, so "New Prescription" on the patient screen opens it at once.
+  const [params, setParams] = useSearchParams();
+  const creating = params.has('new');
+  const setCreating = (open: boolean) => setParams(open ? { new: '1' } : {}, { replace: true });
 
   return (
     <>
