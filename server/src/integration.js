@@ -462,6 +462,16 @@ export function createIntegration(db) {
       return bc('GET', `/purchase/purchaseStatuses?jobNo=${encodeURIComponent(jobNo)}`);
     }));
 
+    // GetItemJobs (UC-08): every item posted to one of this clinic's jobs, ordered or scanned in BC.
+    app.get('/api/integration/bc/itemJobs', requirePermission('orders.read', 'integration.read'), route((req) => {
+      const jobNo = String(req.query.jobNo ?? '');
+      const link = db.prepare(
+        "SELECT 1 FROM bc_links l JOIN orders o ON o.id = l.local_id WHERE l.entity = 'order' AND l.bc_no = ? AND o.tenant_id = ?",
+      ).get(jobNo, req.user.tenantId);
+      if (!link) throw Object.assign(new Error('Job not found'), { status: 404 });
+      return bc('GET', `/job/itemJobs?jobNo=${encodeURIComponent(jobNo)}`);
+    }));
+
     // The BC job behind one of this clinic's orders.
     app.get('/api/integration/bc/jobs/:no', requirePermission('orders.read', 'integration.read'), route((req) => {
       const link = db.prepare(

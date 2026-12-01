@@ -63,6 +63,15 @@ const CATALOG = [
   ['NS-0006', 'CO-CRO-02', 'Cranial remolding orthosis', 'Contoso Orthotics', 'Contoso Orthotics', 'Cranial orthosis', 'orthosis', 'L0112', 1450, 'none'],
 ];
 
+/** A stable made-up EAN-13 for an item no.: prefix 569 (Iceland), 9 digits from the item no., check digit. */
+export function barcodeFor(itemNo) {
+  let h = 0;
+  for (const ch of itemNo) h = (h * 31 + ch.charCodeAt(0)) % 1e9;
+  const body = `569${String(h).padStart(9, '0')}`;
+  const sum = [...body].reduce((s, d, i) => s + Number(d) * (i % 2 ? 3 : 1), 0);
+  return body + ((10 - (sum % 10)) % 10);
+}
+
 export function openDb() {
   const db = new DatabaseSync(DB_PATH);
   db.exec('PRAGMA journal_mode = WAL');
@@ -186,6 +195,18 @@ export function openDb() {
     for (const row of CATALOG) c.run(...row);
   }
 
+  // UC-08 Scan items to a job (1.12.2026, Jakob's "Process flow for scanning of Items"). BC's standard Item References
+  // (type Bar Code) map a barcode to an item; the scan page posts job journal lines with lot or serial no.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS item_references (
+      reference_no TEXT PRIMARY KEY, item_no TEXT NOT NULL REFERENCES items(no), reference_type TEXT NOT NULL DEFAULT 'Bar Code',
+      uom TEXT NOT NULL DEFAULT 'PCS'
+    );
+  `);
+  const jleCols = db.prepare('PRAGMA table_info(job_ledger_entries)').all().map((c) => c.name);
+  for (const col of ['lot_no', 'resource_no', 'source']) {
+    if (!jleCols.includes(col)) db.exec(`ALTER TABLE job_ledger_entries ADD COLUMN ${col} TEXT`);
+  }
   if (!db.prepare('SELECT COUNT(*) AS n FROM mapping_setup').get().n) {
     const m = db.prepare('INSERT INTO mapping_setup VALUES (?, ?, ?, ?, ?)');
     for (const row of MAPPING) m.run(...row, new Date().toISOString());
@@ -203,6 +224,20 @@ export function openDb() {
     }
     db.prepare("INSERT INTO ws_integration_setup VALUES ('job_template', 'OP-CLINIC')").run();
   }
+  // UC-08: lot-tracked items for the scan flow. Two catalog items (not yet created in BC) and, once, two stock items
+  // (liner, prefabricated AFO) as in real O&P stock, but only if never posted to a job, so earlier postings stay valid.
+  db.prepare("UPDATE catalog_items SET tracking = 'lot' WHERE entry_no IN ('NS-0003', 'NS-0005') AND item_no IS NULL").run();
+  // The liner and the prefabricated AFO become lot-tracked, as in real O&P stock. Earlier postings without a lot stay as
+  // they are (real BC would not allow the change once entries exist; this is a simulation), and Post Item To Job from
+  // an EMR (UC-04) does not require a lot no.; the scan page does.
+  if (!db.prepare("SELECT 1 FROM ws_integration_setup WHERE key = 'migration_uc08_lots_v3'").get()) {
+    db.prepare("UPDATE items SET tracking = 'lot' WHERE no IN ('PRO-1101', 'ORT-2102') AND tracking = 'none'").run();
+    db.prepare("INSERT INTO ws_integration_setup VALUES ('migration_uc08_lots_v3', ?)").run(new Date().toISOString());
+  }
+  // Barcodes (EAN-13 style, made up) for every item.
+  const addRef = db.prepare('INSERT OR IGNORE INTO item_references (reference_no, item_no) VALUES (?, ?)');
+  db.prepare('SELECT no FROM items ORDER BY no').all().forEach(({ no }) => addRef.run(barcodeFor(no), no));
+
   // Planning defaults from the starting stock: reorder at a quarter of it, order it back up to the starting level.
   const start = new Map(ITEMS.map((i) => [i[0], i[7]]));
   for (const { no } of db.prepare('SELECT no FROM items WHERE reorder_point IS NULL').all()) {

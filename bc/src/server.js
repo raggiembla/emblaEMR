@@ -12,7 +12,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { openDb, DB_PATH } from './db.js';
+import { openDb, DB_PATH, barcodeFor } from './db.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 4100);
@@ -123,7 +123,7 @@ function jobDetail(no) {
   const itemUsage = db.prepare(
     `SELECT e.id, e.external_id AS externalId, e.item_no AS itemNo, i.description, e.qty AS quantity,
             e.unit_price AS unitPrice, ROUND(e.qty * e.unit_price, 2) AS amount, e.serial_no AS serialNo,
-            e.location, e.posted_at AS postedAt
+            e.lot_no AS lotNo, COALESCE(e.source, 'EMR') AS source, e.location, e.posted_at AS postedAt
      FROM job_ledger_entries e JOIN items i ON i.no = e.item_no WHERE e.job_no = ? ORDER BY e.id`,
   ).all(no);
   const planningLines = db.prepare(
@@ -669,6 +669,7 @@ function itemFromCatalog(entryNo) {
      VALUES (?, ?, ?, ?, ?, ?, ?, -1, 1, ?)`,
   ).run(no, c.description, c.item_category, c.order_type, c.hcpcs, round(c.unit_cost / 0.55), c.tracking, c.vendor_item_no);
   db.prepare("INSERT OR IGNORE INTO item_stock VALUES (?, 'MAIN', 0)").run(no);
+  db.prepare('INSERT OR IGNORE INTO item_references (reference_no, item_no) VALUES (?, ?)').run(barcodeFor(no), no);
   db.prepare('UPDATE catalog_items SET item_no = ? WHERE entry_no = ?').run(no, c.entry_no);
   return no;
 }
@@ -830,6 +831,107 @@ app.get('/purchase/purchaseStatuses', route((req) => {
     uom: 'PCS', patientID: null, resourceNo: null, requestNo: l.request_id, poNo: l.po_no, reason: l.reason, acute: false, sentToVendor: null,
   }));
   return [...fromRequests, ...fromUc05];
+}));
+
+// ---- UC-08 Scan items to a job (1.12.2026) ----
+// Jakob's "Process flow for scanning of Items" as a BC page (/scan-to-job.html?job=): the CPO scans a barcode, BC checks
+// the item exists (Item References, type Bar Code), asks for a lot or serial no. if the item is tracked, lines are queued
+// with an adjustable qty, and Submit posts them to the job (job journal, all lines or none). Used for items taken from
+// the clinic's shelf; ordered items reach the job through purchasing. The EMR reads the result through GetItemJobs.
+
+function scanLookup(code, location) {
+  const ref = db.prepare('SELECT * FROM item_references WHERE reference_no = ?').get(code);
+  const item = db.prepare('SELECT * FROM items WHERE no = ?').get(ref?.item_no ?? code.toUpperCase());
+  if (!item) throw new HttpError(404, `Item does not exist: no item or barcode "${code}" in BC`, 'ITEM_NOT_FOUND');
+  return {
+    barcode: ref?.reference_no ?? null, itemNo: item.no, description: item.description, tracking: item.tracking ?? 'none',
+    uom: ref?.uom ?? 'PCS', unitCost: unitCostOf(item), vendor: vendorFor(item),
+    stock: db.prepare('SELECT qty FROM item_stock WHERE item_no = ? AND location = ?').get(item.no, location)?.qty ?? 0,
+  };
+}
+
+// Validate barcode: by barcode or item no.
+app.get('/purchasing/scan/lookup', route((req) => {
+  const code = String(req.query.barcode ?? '').trim();
+  if (!code) throw new HttpError(400, 'barcode is required');
+  return scanLookup(code, String(req.query.location ?? 'MAIN'));
+}));
+
+// Simulation helper for the page: barcodes to "scan" by clicking (a real clinic has a scanner and labels).
+app.get('/purchasing/scan/testBarcodes', route((req) =>
+  db.prepare(
+    `SELECT r.reference_no AS barcode, i.no AS itemNo, i.description, i.tracking,
+            COALESCE((SELECT qty FROM item_stock WHERE item_no = i.no AND location = ?), 0) AS stock
+     FROM item_references r JOIN items i ON i.no = r.item_no ORDER BY i.no`,
+  ).all(String(req.query.location ?? 'MAIN'))));
+
+// Submit: post the queued lines to the job. Every line is checked first; one bad line stops the whole posting.
+app.post('/purchasing/scan/post', route((req) => {
+  const { jobNo, resourceNo, lines } = req.body ?? {};
+  const job = openJob(String(jobNo ?? ''));
+  if (!Array.isArray(lines) || !lines.length) throw new HttpError(400, 'Nothing scanned');
+  const location = job.clinic_code ?? 'MAIN';
+  const need = new Map(); // itemNo → qty needed
+  const serialsInBatch = new Set();
+  const checked = lines.map((l, i) => {
+    const item = db.prepare('SELECT * FROM items WHERE no = ?').get(String(l.itemNo ?? ''));
+    const where = `Line ${i + 1} (${l.itemNo})`;
+    if (!item) throw new HttpError(400, `${where}: item does not exist`);
+    const qty = Number(l.quantity);
+    if (!Number.isInteger(qty) || qty < 1) throw new HttpError(400, `${where}: quantity must be a whole number of 1 or more`);
+    const serialNo = l.serialNo ? String(l.serialNo).trim().slice(0, 50) : null;
+    const lotNo = l.lotNo ? String(l.lotNo).trim().slice(0, 50) : null;
+    if (item.tracking === 'serial') {
+      if (!serialNo) throw new HttpError(400, `${where}: serial no. is required`);
+      if (qty !== 1) throw new HttpError(400, `${where}: a serial-tracked item is posted one unit per line`);
+      const key = `${item.no}|${serialNo}`;
+      const used = db.prepare('SELECT job_no FROM job_ledger_entries WHERE item_no = ? AND serial_no = ?').get(item.no, serialNo);
+      if (used || serialsInBatch.has(key)) throw new HttpError(409, `${where}: serial no. ${serialNo} is already posted${used ? ` to job ${used.job_no}` : ' in this scan'}`, 'SERIAL_IN_USE');
+      serialsInBatch.add(key);
+    }
+    if (item.tracking === 'lot' && !lotNo) throw new HttpError(400, `${where}: lot no. is required`);
+    need.set(item.no, (need.get(item.no) ?? 0) + qty);
+    return { item, qty, serialNo: item.tracking === 'serial' ? serialNo : null, lotNo: item.tracking === 'lot' ? lotNo : null };
+  });
+  for (const [itemNo, qty] of need) {
+    const stock = db.prepare('SELECT qty FROM item_stock WHERE item_no = ? AND location = ?').get(itemNo, location)?.qty ?? 0;
+    if (stock < qty) throw new HttpError(409, `Insufficient inventory: ${itemNo} has ${stock} at ${location}, ${qty} scanned`, 'INSUFFICIENT_STOCK');
+  }
+  return transaction(() => {
+    const batch = randomUUID().slice(0, 8);
+    const ts = now();
+    const posted = checked.map((c, i) => {
+      const r = db.prepare(
+        `INSERT INTO job_ledger_entries (external_id, job_no, item_no, qty, unit_price, serial_no, lot_no, location, posted_at, resource_no, source)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Scan')`,
+      ).run(`scan:${batch}:${i + 1}`, job.no, c.item.no, c.qty, c.item.unit_price, c.serialNo, c.lotNo, location, ts,
+        resourceNo ? String(resourceNo).slice(0, 20) : null);
+      db.prepare('UPDATE item_stock SET qty = qty - ? WHERE item_no = ? AND location = ?').run(c.qty, c.item.no, location);
+      return { entryNo: Number(r.lastInsertRowid), itemNo: c.item.no, quantity: c.qty, serialNo: c.serialNo, lotNo: c.lotNo };
+    });
+    db.prepare('UPDATE jobs SET updated_at = ? WHERE no = ?').run(ts, job.no);
+    return { jobNo: job.no, posted };
+  });
+}));
+
+// GetItemJobs ("JobItems" on Jakob's page): every item posted to a job, ordered or scanned, with his field names.
+app.get('/job/itemJobs', route((req) => {
+  const jobNo = String(req.query.jobNo ?? '');
+  if (!jobNo) throw new HttpError(400, 'Filter on jobNo');
+  return db.prepare(
+    `SELECT e.*, i.description, i.vendor_item_no, i.order_type, i.unit_price AS list_price FROM job_ledger_entries e
+     JOIN items i ON i.no = e.item_no WHERE e.job_no = ? ORDER BY e.id`,
+  ).all(jobNo).map((e) => {
+    const unitCost = unitCostOf({ unit_price: e.list_price });
+    return {
+      systemID: String(e.id), jobNo: e.job_no, itemNo: e.item_no, itemDescription: e.description, vendorItemNo: e.vendor_item_no ?? null,
+      vendorNo: vendorFor(e), vendorName: vendorFor(e), lotNo: e.lot_no ?? '', serialNo: e.serial_no ?? '', quantity: e.qty,
+      unitCost, totalCost: round(unitCost * e.qty), postingDate: e.posted_at.slice(0, 10), uOM: 'PCS', locationCode: e.location,
+      listPrice: e.list_price,
+      // Beyond Jakob's list: how it got there and who did it.
+      source: e.source ?? 'EMR', resourceNo: e.resource_no ?? null,
+    };
+  });
 }));
 
 // ---- Admin (simulation only, not part of BC) ----

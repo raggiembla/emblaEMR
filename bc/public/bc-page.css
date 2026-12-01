@@ -1,0 +1,42 @@
+/* Shared look of the BC pages a CPO opens from the EMR (UC-07 Purchase Request, UC-08 Scan to Job): a plain
+   Business Central card page with an app bar, action bar, FastTabs and list parts. */
+:root { --bg: #f3f2f1; --surface: #ffffff; --ink: #201f1e; --muted: #605e5c; --line: #e1dfdd; --accent: #00716f; --nav: #002050; --good: #107c10; --bad: #a4262c; --warn: #8a6d00; --hover: #f3f9f9; }
+@media (prefers-color-scheme: dark) { :root { --bg: #11161d; --surface: #1a2129; --ink: #e6ebf0; --muted: #9daab8; --line: #2c3742; --accent: #5cc0c9; --nav: #0b1a33; --good: #5cc28d; --bad: #f08a66; --warn: #e3c35a; --hover: #20303a; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+.appbar { background: var(--nav); color: #fff; padding: 8px 16px; display: flex; gap: 12px; align-items: center; font-size: 14px; }
+.appbar b { font-weight: 600; } .appbar span { opacity: .75; }
+main { max-width: 1200px; margin: 0 auto; padding: 12px 16px 40px; }
+.crumbs { color: var(--muted); font-size: 12px; margin: 4px 0 2px; }
+h1 { font-size: 22px; font-weight: 600; margin: 0 0 8px; }
+.actions { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 6px; margin-bottom: 10px; }
+.actions button, button.act { background: none; color: var(--ink); border: 0; padding: 6px 10px; border-radius: 4px; font: inherit; cursor: pointer; }
+.actions button:hover, button.act:hover { background: var(--hover); }
+.actions button.primary { background: var(--accent); color: #fff; font-weight: 600; }
+.actions button:disabled { opacity: .45; cursor: default; }
+details.fasttab { background: var(--surface); border: 1px solid var(--line); border-radius: 4px; margin: 10px 0; }
+details.fasttab > summary { padding: 10px 14px; font-weight: 600; cursor: pointer; list-style: none; display: flex; justify-content: space-between; }
+details.fasttab > summary::after { content: '⌄'; color: var(--muted); }
+details.fasttab[open] > summary { border-bottom: 1px solid var(--line); }
+.ft-body { padding: 10px 14px 14px; }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 6px 32px; }
+.field { display: grid; grid-template-columns: 150px 1fr; gap: 8px; align-items: center; min-height: 30px; border-bottom: 1px dotted var(--line); }
+.field > span:first-child { color: var(--muted); }
+.field .ro { font-weight: 600; }
+input, select { font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 2px; background: var(--surface); color: var(--ink); width: 100%; }
+input[type=checkbox] { width: auto; }
+.search { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; } .search input, .search select { width: auto; min-width: 180px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+th { color: var(--muted); font-weight: 600; font-size: 12px; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+tr:hover td { background: var(--hover); }
+.tablewrap { overflow-x: auto; }
+.pill { display: inline-block; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid currentColor; white-space: nowrap; }
+.s-Requested, .s-ToBeOrdered { color: var(--muted); } .s-Ordered { color: var(--accent); } .s-Received { color: var(--good); }
+.s-OnHold { color: var(--warn); } .s-Canceled { color: var(--bad); } .nobc { color: var(--warn); font-size: 12px; }
+.muted { color: var(--muted); } .small { font-size: 12px; } .err { color: var(--bad); } .ok { color: var(--good); }
+.qty { width: 64px; text-align: right; }
+.msg { margin: 6px 0; min-height: 1.4em; }
+.hint { color: var(--muted); font-size: 12px; margin: 0 0 8px; }
+.mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }

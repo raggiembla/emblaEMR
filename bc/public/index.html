@@ -274,7 +274,8 @@
         columns: [
           { key: 'item', label: 'Item', value: (e) => e.itemNo },
           { key: 'desc', label: 'Description', value: (e) => e.description },
-          { key: 'serial', label: 'Serial No.', value: (e) => e.serialNo ?? '–' },
+          { key: 'serial', label: 'Serial / Lot No.', value: (e) => e.serialNo ?? (e.lotNo ? `Lot ${e.lotNo}` : '–') },
+          { key: 'source', label: 'From', value: (e) => e.source ?? 'EMR' },
           { key: 'loc', label: 'Location', value: (e) => e.location },
           { key: 'qty', label: 'Qty', value: (e) => e.quantity, num: true },
           { key: 'amount', label: 'Amount', value: (e) => e.amount, text: (e) => money(e.amount), num: true },
