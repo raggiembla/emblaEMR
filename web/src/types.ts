@@ -212,7 +212,7 @@ export interface BcJob {
   emrPatientId: string | null;
   emrCaseNo: string | null;
   locationCode: string | null;
-  itemUsage: { id: number; itemNo: string; description: string; quantity: number; unitPrice: number; amount: number; serialNo: string | null }[];
+  itemUsage: { id: number; itemNo: string; description: string; quantity: number; unitPrice: number; amount: number; serialNo: string | null; lotNo?: string | null; source?: string }[];
   planningLines: { id: number; lineType: string; billTo: string; amount: number; invoiceNo: string | null }[];
   invoices: { no: string; billTo: string; amount: number; postedAt: string }[];
   totals: { usage: number; billable: number; invoiced: number };

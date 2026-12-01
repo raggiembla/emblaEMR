@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useApi } from './api';
 import { bcPage, resourceNo } from './bc';
 import { useSession } from './session';
@@ -54,7 +55,12 @@ export function BcJobItems({ jobNo }: { jobNo: string }) {
 
 /** Compact status list for one BC job: one line per purchase line. */
 export function BcPurchaseStatuses({ jobNo, compact = false }: { jobNo: string; compact?: boolean }) {
-  const { data, error } = useApi<PurchaseStatus[]>(`/integration/bc/purchaseStatuses?jobNo=${encodeURIComponent(jobNo)}`);
+  const { data, error, reload } = useApi<PurchaseStatus[]>(`/integration/bc/purchaseStatuses?jobNo=${encodeURIComponent(jobNo)}`);
+  // The CPO orders on BC's page in another tab; poll so the status here follows.
+  useEffect(() => {
+    const t = setInterval(reload, 10000);
+    return () => clearInterval(t);
+  }, [reload]);
   if (error) return <div className="muted small">BC purchases: {error}</div>;
   if (!data) return null;
   if (!data.length) return compact ? null : <div className="muted small">No purchases in BC for {jobNo} yet.</div>;

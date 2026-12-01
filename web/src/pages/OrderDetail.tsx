@@ -4,6 +4,7 @@ import { postJson, useApi, usePolling } from '../api';
 import { Card, MessagePill, Status, StatusPill } from '../components';
 import { MESSAGE_LABEL, ORDER_FLOW, STATUS_LABEL, TYPE_LABEL, date, dateTime, money } from '../format';
 import { useSession } from '../session';
+import { BcPurchaseStatuses, OrderInBcButton, ScanToJobButton } from '../BcPurchases';
 import type { BcJob, Order, OrderType } from '../types';
 
 // Typical measurements a CPO takes for each kind of device. Free text is allowed too.
@@ -259,6 +260,12 @@ function BusinessCentral({ order, canRetry, onRetry }: { order: Order; canRetry:
   useEffect(() => {
     if (jobNo) reloadJob();
   }, [lastEvent, jobNo, reloadJob]);
+  // UC-07/UC-08: the CPO orders and scans on BC's own pages, which the EMR is not told about; read the job again now and then.
+  useEffect(() => {
+    if (!jobNo) return undefined;
+    const t = setInterval(reloadJob, 10000);
+    return () => clearInterval(t);
+  }, [jobNo, reloadJob]);
 
   return (
     <Card title={`Business Central${jobNo ? ` · Job ${jobNo}` : ''}`}>
@@ -286,6 +293,12 @@ function BusinessCentral({ order, canRetry, onRetry }: { order: Order; canRetry:
         {jobNo && (
           <div>
             <h4>The job in BC {job.data && <span className="pill">{job.data.status}</span>}</h4>
+            {job.data?.status === 'Open' && (
+              <div className="pc-order-bc">
+                <OrderInBcButton jobNo={jobNo} />
+                <ScanToJobButton jobNo={jobNo} />
+              </div>
+            )}
             <Status {...job} />
             {job.data && (
               <>
@@ -296,12 +309,17 @@ function BusinessCentral({ order, canRetry, onRetry }: { order: Order; canRetry:
                   <span><b>Template</b> {job.data.jobTemplate}</span>
                 </div>
                 <table className="grid compact">
-                  <thead><tr><th>Item usage</th><th>Serial No.</th><th className="num">Qty</th><th className="num">Amount</th></tr></thead>
+                  <thead><tr><th>Item usage</th><th>Serial / Lot No.</th><th>From</th><th className="num">Qty</th><th className="num">Amount</th></tr></thead>
                   <tbody>
                     {job.data.itemUsage.map((u) => (
-                      <tr key={u.id}><td>{u.itemNo}</td><td className="mono small">{u.serialNo ?? '—'}</td><td className="num">{u.quantity}</td><td className="num">{money(u.amount)}</td></tr>
+                      <tr key={u.id}>
+                        <td>{u.itemNo}</td>
+                        <td className="mono small">{u.serialNo ?? (u.lotNo ? `Lot ${u.lotNo}` : '—')}</td>
+                        <td className="small">{u.source === 'Scan' ? 'Scanned in BC' : 'EMR'}</td>
+                        <td className="num">{u.quantity}</td><td className="num">{money(u.amount)}</td>
+                      </tr>
                     ))}
-                    {!job.data.itemUsage.length && <tr><td colSpan={4} className="muted">None posted yet</td></tr>}
+                    {!job.data.itemUsage.length && <tr><td colSpan={5} className="muted">None posted yet</td></tr>}
                   </tbody>
                 </table>
                 <dl className="totals">
@@ -313,6 +331,8 @@ function BusinessCentral({ order, canRetry, onRetry }: { order: Order; canRetry:
                   ))}
                   <dt>Invoiced</dt><dd>{money(job.data.totals.invoiced)} of {money(job.data.totals.billable)}</dd>
                 </dl>
+                <h4>Purchases in BC</h4>
+                <BcPurchaseStatuses jobNo={jobNo} />
               </>
             )}
           </div>
