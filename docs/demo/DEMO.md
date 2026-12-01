@@ -11,13 +11,14 @@ Everything is synthetic: Synthea patients, fake personnummer, simulated ClinicBu
 |---|---|---|
 | 0–5 min | Slides 1–4: the problem, the idea, the nine services | Slides |
 | 5–6 min | Slide 5: the three acts | Slides |
-| 6–17 min | **Live demo:** acts 1, 2, 3, then a look behind the scenes | Browser |
+| 6–17 min | **Live demo:** acts 1, 2, 3, then a look behind the scenes (act 4, purchasing, can replace act 2 or 3) | Browser |
 | 17–22 min | Slides 6–9: HIPAA/GDPR, what's proven, AI, use cases | Slides |
 | 22–25 min | Slide 10: the ask, then questions | Slides |
 
 ## Before the meeting (15 minutes earlier)
 
 1. Start everything fresh. In Git Bash: `cd ~/dev/emblaEMR && npm run dev`. Wait for `VITE ... ready` (about 30 s).
+   Only acts 1, 3 and 4 (no ClinicBuddy, no EU/AU)? `npm run dev:core` starts 5 processes instead of 9 and needs far less memory.
 2. Check that all nine are up: http://localhost:5174, :4100, :4500, :4600 open in the browser.
 3. **Injected failures must be 0%.** A BC restart sets it back to 0, but check the Integration page anyway.
 4. Make sure items have stock: in BC (http://localhost:4100/#purchasing) click **Create purchase orders for all suggestions**, then **Receive** on each order. The Items tab badge must not say "out of stock".
@@ -76,6 +77,32 @@ Everything is synthetic: Synthea patients, fake personnummer, simulated ClinicBu
 5. Set Injected failures back to **0%**. Everything turns **Sent**.
 6. **BC** → the job: exactly one of everything.
    *Say:* "Nothing lost, nothing booked twice. That is what makes Finance trust an integration."
+
+## Act 4: purchasing without the Purchase Module (4 min)
+
+The point: the clinic's purchasing screens are **Business Central pages** opened from the EMR. No Purchase Module web
+app and no middleware in between, and the screens are denser and more modern than the Purchase Module users complain about.
+
+**Tab 1, CPO.** Before the meeting: run `node bc/scripts/purchasing-demo.mjs` once (adds orders in every state to the
+patient with the most BC jobs, Lucie Davis in the local data; dates are relative to today). Open that patient.
+
+1. Patient screen → tab **Purchasing** (marked BC). The BC page opens inside the patient screen for the prescription's job.
+   *Say:* "This is Business Central, not the EMR. The CPO never leaves the patient, and there is no third system."
+2. **New order:** search `knee` (or a vendor item no.); items with a **Profisee** tag come from Profisee's vendor price lists
+   and are created in BC when ordered. Add two items, set **Requested delivery date**, **Send order**.
+   *Say:* "BC routes each line: within the rules it goes to the requisition worksheet, over the limit it waits for Procurement,
+   acute goes straight to a purchase order."
+3. **Order history:** the cues at the top. Click **Delayed**: the microprocessor knee, promised last week, not received.
+   Click the line: the side panel shows PO, vendor, and the timeline requested → ordered → confirmed → received (red).
+   *Say:* "In the Purchase Module this took a tall row per line and a separate screen per job. Here it's one list for the
+   patient, filtered with one click."
+4. **Job summary:** what's received, ordered and not yet ordered for this job, and what was consumed from stock.
+5. **Received devices:** every device the patient got, from purchase receipts and from scanning, with lot/serial, grouped by job.
+   **Returns** goes to the Return app.
+6. **Consume from stock:** open **Test barcodes**, click a GS1 label; the lot comes from the label. **Post to job**.
+   Back on **Received devices** the item is there.
+7. **Tab 3, BC** → **Purchasing** tab: Procurement's side. **Release** the line on hold or **Carry out** the worksheet;
+   the CPO's Order history follows within seconds.
 
 ## Behind the scenes (1 min, optional)
 
