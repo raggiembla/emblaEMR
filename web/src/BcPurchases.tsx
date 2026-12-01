@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useApi } from './api';
 import { bcPage, resourceNo } from './bc';
 import { useSession } from './session';
@@ -45,6 +45,48 @@ export function PurchasingWorkspaceButton({ jobNo }: { jobNo: string }) {
       target="_blank" rel="noreferrer" title={`Business Central's Clinic Purchasing for job ${jobNo}: order history, job summary, received devices`}>
       ☰ Orders &amp; devices ↗
     </a>
+  );
+}
+
+// The patient screen's Purchasing tab (1.12.2026): BC's Clinic Purchasing pages shown inside the EMR, for one of the
+// patient's BC jobs. The pages stay BC's (the selling point: no Purchase Module web app); the CPO just never leaves
+// the patient. embed=1 hides BC's brand line so the frame fits under the EMR's own header.
+export interface PurchasingJob { jobNo: string; label: string; delivered: boolean }
+
+const PURCHASING_PAGES = [
+  ['purchase-request.html', 'New order'],
+  ['scan-to-job.html', 'Consume from stock'],
+  ['purchasing.html#history', 'Order history'],
+  ['purchasing.html#job', 'Job summary'],
+  ['purchasing.html#devices', 'Received devices'],
+] as const;
+
+export function PurchasingFrame({ jobs }: { jobs: PurchasingJob[] }) {
+  const { session } = useSession();
+  const first = jobs.find((j) => !j.delivered) ?? jobs[0];
+  const [jobNo, setJobNo] = useState(first?.jobNo ?? '');
+  const [page, setPage] = useState<string>(first && !first.delivered ? 'purchase-request.html' : 'purchasing.html#history');
+  if (!jobs.length) return <p className="muted">No prescription of this patient has a Business Central job yet, so there is nothing to purchase against.</p>;
+  const job = jobs.some((j) => j.jobNo === jobNo) ? jobNo : first.jobNo;
+  const [file, hash] = page.split('#');
+  const src = bcPage(file, { job, resource: resourceNo(session.user.name), embed: '1' }) + (hash ? `#${hash}` : '');
+  return (
+    <div className="pf">
+      <div className="pf-bar">
+        <label>Prescription / BC job{' '}
+          <select value={job} onChange={(e) => setJobNo(e.target.value)}>
+            {jobs.map((j) => <option key={j.jobNo} value={j.jobNo}>{j.label} · {j.jobNo}{j.delivered ? ' (delivered)' : ''}</option>)}
+          </select>
+        </label>
+        <span className="muted small">Start in</span>
+        <select value={page} onChange={(e) => setPage(e.target.value)}>
+          {PURCHASING_PAGES.map(([p, l]) => <option key={p} value={p}>{l}</option>)}
+        </select>
+        <a className="small" href={src.replace('embed=1', 'embed=0')} target="_blank" rel="noreferrer">Open in a new window ↗</a>
+        <span className="pf-bc" title="These pages are Business Central's, not the EMR's">Business Central</span>
+      </div>
+      <iframe key={`${job}-${page}`} className="pf-frame" src={src} title={`Purchasing for BC job ${job}`} />
+    </div>
   );
 }
 

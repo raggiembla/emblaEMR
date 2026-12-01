@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Link, NavLink, Route, Routes, useParams } from 'react-router';
 import { useApi } from '../api';
 import { BC_URL } from '../bc';
-import { BcJobItems, BcPurchaseStatuses, OrderInBcButton, PurchasingWorkspaceButton, ScanToJobButton } from '../BcPurchases';
+import { BcJobItems, BcPurchaseStatuses, OrderInBcButton, PurchasingFrame, PurchasingWorkspaceButton, ScanToJobButton } from '../BcPurchases';
 import { Card, Status, Tags } from '../components';
 import { date, money } from '../format';
 import PatientOrders from './PatientOrders';
@@ -51,6 +51,7 @@ const TABS: { path: string | null; label: string; perm?: string; bc?: boolean }[
   { path: 'appointments', label: 'Appointments' },
   { path: null, label: 'Files and Documents' },
   { path: 'purchase-orders', label: 'Purchase Orders', perm: 'orders.read', bc: true },
+  { path: 'purchasing', label: 'Purchasing', perm: 'orders.read', bc: true },
   { path: null, label: 'Custom Fabrication' },
   { path: null, label: 'Checklist' },
   { path: null, label: 'Outcome Measures' },
@@ -170,6 +171,8 @@ export default function PatientChart() {
               <Route path="appointments" element={<Appointments ov={o} />} />
               <Route path="purchase-orders" element={<PurchaseOrders ov={o} patientId={p.id} />} />
               <Route path="item-history" element={<ItemHistory ov={o} />} />
+              <Route path="purchasing" element={o ? <PurchasingFrame jobs={(o.prescriptions ?? []).filter((rx) => rx.bc.jobNo)
+                .map((rx) => ({ jobNo: rx.bc.jobNo as string, label: `${rx.name} (Rx ${rx.orderNo})`, delivered: !!rx.deliveredAt }))} /> : <Status error={ov.error} loading={ov.loading} />} />
             </Routes>
           </div>
         </div>

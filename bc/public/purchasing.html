@@ -6,175 +6,18 @@
   <title>Clinic Purchasing · Business Central</title>
   <!--
     Clinic Purchasing workspace (1.12.2026). Replaces the remaining Purchase Module (ForMotion) screens: Order history,
-    Job summary and Received devices, plus links to New order (purchase-request.html) and Consume from stock
-    (scan-to-job.html). Users complained the PM wastes space and looks dated, so this page is full width and dense:
-    one slim header with the job context, cues that filter, one compact sortable table, details in a side panel instead
-    of tall expanding rows. Everything maps to standard BC: Role Center cues, list page with filters and FactBox,
-    card page parts. The EMR opens it with ?job=<BC job no.>&resource=<the CPO>; #history, #job or #devices picks the view.
+    Job summary and Received devices. New order (purchase-request.html) and Consume from stock (scan-to-job.html) share
+    the header and look (purchasing-shell.js, purchasing.css). Users complained the PM wastes space and looks dated, so
+    this is full width and dense: cues that filter, one compact sortable list, details in a side panel instead of tall
+    expanding rows. Everything maps to standard BC: Role Center cues, list page with filters and FactBox, card page parts.
+    Opened from the EMR with ?job=<BC job no.>&resource=<the CPO>[&embed=1]; #history, #job or #devices picks the view,
+    &line=<id> opens one line's details.
   -->
-  <style>
-    :root {
-      --bg: #f5f6f8; --surface: #ffffff; --surface2: #f9fafb; --ink: #1b1d21; --muted: #5f6672; --faint: #8a919c;
-      --line: #e4e7ec; --line2: #eef0f3; --accent: #0f6cbd; --accent-ink: #ffffff; --accent-soft: #e8f1fb;
-      --good: #107c41; --good-soft: #e7f4ec; --bad: #c4314b; --bad-soft: #fbeaed; --warn: #9a6700; --warn-soft: #fdf3dc;
-      --neutral-soft: #eef0f3; --shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 1px 3px rgba(16, 24, 40, .08);
-      --row: 36px;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #0f1216; --surface: #171b21; --surface2: #1c2128; --ink: #e7eaee; --muted: #a3abb6; --faint: #7d8693;
-        --line: #2a313a; --line2: #222830; --accent: #4ea1f3; --accent-ink: #0b1220; --accent-soft: #15283d;
-        --good: #5cc28d; --good-soft: #13291f; --bad: #f2838f; --bad-soft: #351820; --warn: #e6c05c; --warn-soft: #2f2712;
-        --neutral-soft: #222830; --shadow: none;
-      }
-    }
-    * { box-sizing: border-box; }
-    html, body { height: 100%; }
-    body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
-    button, input, select { font: inherit; color: inherit; }
-    a { color: var(--accent); text-decoration: none; } a:hover { text-decoration: underline; }
-
-    /* Header: one slim bar with context and the two actions that leave this page */
-    header { position: sticky; top: 0; z-index: 20; background: var(--surface); border-bottom: 1px solid var(--line); }
-    .bar { display: flex; align-items: center; gap: 16px; padding: 8px 20px; flex-wrap: wrap; }
-    .brand { display: flex; align-items: baseline; gap: 8px; margin-right: 8px; white-space: nowrap; }
-    .brand b { font-size: 15px; font-weight: 650; }
-    .brand span { color: var(--faint); font-size: 12px; }
-    .ctx { display: flex; gap: 6px; flex-wrap: wrap; }
-    .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--neutral-soft); white-space: nowrap; }
-    .chip i { font-style: normal; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
-    .chip b { font-weight: 600; }
-    .spacer { flex: 1; }
-    .btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--line);
-      background: var(--surface); cursor: pointer; white-space: nowrap; }
-    .btn:hover { background: var(--surface2); text-decoration: none; }
-    .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
-    .btn.primary:hover { filter: brightness(1.07); }
-    .btn.ghost { border-color: transparent; background: transparent; }
-    .tabs { display: flex; gap: 2px; padding: 0 12px; }
-    .tab { position: relative; border: 0; background: none; padding: 8px 10px 10px; cursor: pointer; color: var(--muted); font-weight: 600; }
-    .tab:hover { color: var(--ink); }
-    .tab[aria-selected=true] { color: var(--ink); }
-    .tab[aria-selected=true]::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--accent); }
-    .tab .n { margin-left: 6px; font-weight: 600; font-size: 11px; padding: 0 6px; border-radius: 999px; background: var(--neutral-soft); color: var(--muted); }
-
-    main { padding: 16px 20px 40px; }
-    .view[hidden] { display: none; }
-    h2 { font-size: 13px; font-weight: 650; margin: 0; }
-    .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); }
-    .card > .head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line2); flex-wrap: wrap; }
-    .muted { color: var(--muted); } .faint { color: var(--faint); } .num { text-align: right; font-variant-numeric: tabular-nums; }
-    .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; }
-
-    /* Cues: BC Role Center tiles; a click filters the list */
-    .cues { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
-    .cue { text-align: left; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 10px 14px; cursor: pointer; box-shadow: var(--shadow); }
-    .cue:hover { border-color: var(--accent); }
-    .cue[aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); }
-    .cue .v { display: block; font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.2; }
-    .cue .l { color: var(--muted); font-size: 12px; }
-    .cue.bad .v { color: var(--bad); } .cue.warn .v { color: var(--warn); } .cue.good .v { color: var(--good); }
-
-    /* Filter bar: everything in one row */
-    .filters { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid var(--line2); }
-    .search { position: relative; flex: 1 1 240px; max-width: 360px; }
-    .search input { width: 100%; height: 30px; padding: 0 10px 0 30px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
-    .search::before { content: '⌕'; position: absolute; left: 10px; top: 4px; color: var(--faint); font-size: 15px; }
-    select.f { height: 30px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 0 8px; }
-    .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-    .seg button { border: 0; background: var(--surface); padding: 0 10px; height: 28px; cursor: pointer; color: var(--muted); }
-    .seg button + button { border-left: 1px solid var(--line); }
-    .seg button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-    .count { color: var(--muted); margin-left: auto; white-space: nowrap; }
-
-    /* Dense list */
-    .tablewrap { overflow: auto; max-height: calc(100vh - 290px); min-height: 160px; }
-    table { width: 100%; border-collapse: separate; border-spacing: 0; }
-    th, td { height: var(--row); padding: 0 12px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--line2); }
-    th { position: sticky; top: 0; z-index: 1; background: var(--surface2); color: var(--muted); font-weight: 600; font-size: 12px; cursor: pointer; user-select: none; }
-    th.nosort { cursor: default; }
-    th[data-dir=asc]::after { content: ' ↑'; } th[data-dir=desc]::after { content: ' ↓'; }
-    tbody tr { cursor: pointer; }
-    tbody tr:hover td { background: var(--surface2); }
-    tbody tr[aria-selected=true] td { background: var(--accent-soft); }
-    td.desc { max-width: 380px; overflow: hidden; text-overflow: ellipsis; }
-    tr.group td { background: var(--bg); font-weight: 600; cursor: default; height: 32px; }
-    tr.group:hover td { background: var(--bg); }
-    .empty { padding: 28px; text-align: center; color: var(--muted); }
-
-    .pill { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
-    .pill::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-    .st-Requested, .st-ToBeOrdered { background: var(--neutral-soft); color: var(--muted); }
-    .st-Ordered { background: var(--accent-soft); color: var(--accent); }
-    .st-Received { background: var(--good-soft); color: var(--good); }
-    .st-OnHold { background: var(--warn-soft); color: var(--warn); }
-    .st-Delayed, .st-Canceled { background: var(--bad-soft); color: var(--bad); }
-    .tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--neutral-soft); color: var(--muted); margin-left: 6px; }
-    .tag.acute { background: var(--bad-soft); color: var(--bad); }
-
-    /* Side panel (BC FactBox / card preview) */
-    .layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
-    .layout.with-panel { grid-template-columns: minmax(0, 1fr) 360px; }
-    aside.panel { align-self: start; position: sticky; top: 108px; }
-    aside.panel .body { padding: 12px 14px; }
-    .kv { display: grid; grid-template-columns: 120px 1fr; gap: 6px 10px; margin: 0; }
-    .kv dt { color: var(--muted); } .kv dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
-    .timeline { list-style: none; margin: 14px 0 0; padding: 0; }
-    .timeline li { position: relative; padding: 0 0 12px 20px; }
-    .timeline li::before { content: ''; position: absolute; left: 4px; top: 5px; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--line); background: var(--surface); }
-    .timeline li.done::before { border-color: var(--good); background: var(--good); }
-    .timeline li.late::before { border-color: var(--bad); background: var(--bad); }
-    .timeline li:not(:last-child)::after { content: ''; position: absolute; left: 8px; top: 16px; bottom: 0; width: 2px; background: var(--line); }
-    .timeline small { display: block; color: var(--muted); }
-    .reason { margin-top: 10px; padding: 8px 10px; border-radius: 6px; background: var(--warn-soft); color: var(--warn); }
-
-    /* Job summary */
-    .summary-head { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px 20px; padding: 12px 14px; }
-    .summary-head div span { display: block; color: var(--muted); font-size: 12px; }
-    .summary-head div b { font-weight: 600; }
-    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(480px, 1fr)); gap: 14px; margin-top: 14px; }
-    .bar-meter { height: 8px; border-radius: 999px; background: var(--neutral-soft); overflow: hidden; display: flex; margin: 0 14px 12px; }
-    .bar-meter span { display: block; height: 100%; }
-    .legend { display: flex; gap: 14px; padding: 0 14px 12px; color: var(--muted); font-size: 12px; flex-wrap: wrap; }
-    .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
-
-    /* With the side panel open, the list drops the columns the panel shows anyway */
-    .with-panel .opt { display: none; }
-    .with-panel td.desc { max-width: 260px; }
-    .msg { padding: 10px 14px; border-radius: 8px; background: var(--bad-soft); color: var(--bad); margin-bottom: 12px; }
-    @media (max-width: 1100px) { .layout.with-panel { grid-template-columns: minmax(0, 1fr); } aside.panel { position: static; } }
-    @media (max-width: 640px) {
-      .bar, main { padding-left: 12px; padding-right: 12px; }
-      .bar { gap: 8px; }
-      .ctx { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
-      .tabs { overflow-x: auto; }
-      .cues { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .grid2 { grid-template-columns: 1fr; }
-      .filters > * { flex: 1 1 100%; max-width: none; }
-      .filters .seg { display: flex; } .filters .seg button { flex: 1; }
-      .tablewrap { max-height: none; }
-      .opt { display: none; }
-    }
-  </style>
+  <link rel="stylesheet" href="purchasing.css">
 </head>
 <body>
-  <header>
-    <div class="bar">
-      <div class="brand"><b>Clinic Purchasing</b><span>Business Central (simulated)</span></div>
-      <div class="ctx" id="ctx"></div>
-      <div class="spacer"></div>
-      <a class="btn" id="consumeLink">⎘ Consume from stock</a>
-      <a class="btn primary" id="newOrderLink">＋ New order</a>
-    </div>
-    <nav class="tabs" role="tablist">
-      <button class="tab" role="tab" data-view="history">Order history<span class="n" id="nHistory"></span></button>
-      <button class="tab" role="tab" data-view="job">Job summary</button>
-      <button class="tab" role="tab" data-view="devices">Received devices<span class="n" id="nDevices"></span></button>
-    </nav>
-  </header>
-
   <main>
-    <div id="msg"></div>
+    <div class="msg" id="msg"></div>
 
     <!-- Order history -->
     <section class="view" id="v-history">
@@ -193,7 +36,7 @@
             <button class="btn ghost" id="exportCsv">⤓ Export</button>
             <span class="count" id="count"></span>
           </div>
-          <div class="tablewrap"><table id="historyTable">
+          <div class="tablewrap"><table class="rows" id="historyTable">
             <thead><tr>
               <th data-k="jobNo">Job</th><th data-k="description">Item</th><th data-k="displayStatus">Status</th><th data-k="itemNo" class="opt">Item no.</th>
               <th data-k="vendor">Vendor</th><th data-k="quantity" class="num">Qty</th><th data-k="lineAmount" class="num">Amount</th>
@@ -213,15 +56,15 @@
       <div class="grid2">
         <div class="card">
           <div class="head"><h2>Orders</h2><span class="faint" id="jobOrdersCount"></span></div>
-          <div class="tablewrap"><table><thead><tr>
-            <th class="nosort">Item</th><th class="nosort">Vendor</th><th class="nosort num">Qty</th><th class="nosort num">Amount</th>
-            <th class="nosort">Expected</th><th class="nosort">Status</th></tr></thead><tbody id="jobOrders"></tbody></table></div>
+          <div class="tablewrap"><table class="rows plain"><thead><tr>
+            <th>Item</th><th>Vendor</th><th class="num">Qty</th><th class="num">Amount</th><th>Expected</th><th>Status</th></tr></thead>
+            <tbody id="jobOrders"></tbody></table></div>
         </div>
         <div class="card">
           <div class="head"><h2>Consumed from stock</h2><span class="faint" id="jobUsageCount"></span></div>
-          <div class="tablewrap"><table><thead><tr>
-            <th class="nosort">Item</th><th class="nosort">Lot / serial</th><th class="nosort num">Qty</th><th class="nosort num">Amount</th>
-            <th class="nosort">Posted</th><th class="nosort">By</th></tr></thead><tbody id="jobUsage"></tbody></table></div>
+          <div class="tablewrap"><table class="plain"><thead><tr>
+            <th>Item</th><th>Lot / serial</th><th class="num">Qty</th><th class="num">Amount</th><th>Posted</th><th>By</th></tr></thead>
+            <tbody id="jobUsage"></tbody></table></div>
         </div>
       </div>
     </section>
@@ -235,58 +78,38 @@
           <div class="search" style="max-width:280px"><input id="devQ" type="search" placeholder="Item, serial or lot"></div>
           <a class="btn" id="returnsLink" target="_blank" rel="noopener" title="Returns are handled in the Return app (Power App)">↩ Returns ↗</a>
         </div>
-        <div class="tablewrap"><table><thead><tr>
-          <th class="nosort">Item</th><th class="nosort">Item no.</th><th class="nosort">Lot / serial</th><th class="nosort num">Qty</th>
-          <th class="nosort">How</th><th class="nosort">Date</th><th class="nosort">Reference</th><th class="nosort"></th></tr></thead>
+        <div class="tablewrap"><table class="plain"><thead><tr>
+          <th>Item</th><th>Item no.</th><th>Lot / serial</th><th class="num">Qty</th><th>How</th><th>Date</th><th>Reference</th><th></th></tr></thead>
           <tbody id="devices"></tbody></table></div>
       </div>
     </section>
   </main>
 
   <script type="module">
-    const BASE = location.pathname.startsWith('/bc') ? '/bc' : '';
+    import { BASE, jobNo, resourceNo, renderShell, setActive, setCount } from './purchasing-shell.js';
     const $ = (id) => document.getElementById(id);
     const el = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text ?? '', className: cls ?? '' });
     const money = (n) => (n ?? 0).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
     const d10 = (s) => (s ? String(s).slice(0, 10) : '');
     const params = new URLSearchParams(location.search);
-    const jobNo = params.get('job') ?? '';
-    const resourceNo = params.get('resource') ?? '';
     const RETURNS_URL = 'https://apps.powerapps.com/'; // placeholder for the Return app (Power App), per Einar 20.11
     const STATUSES = ['Requested', 'On Hold', 'To Be Ordered', 'Ordered', 'Delayed', 'Received', 'Canceled'];
+    const VIEWS = ['history', 'job', 'devices'];
 
     const state = { scope: params.get('scope') ?? 'patient', data: null, cue: '', sort: { k: 'createdAt', dir: 'desc' }, selected: Number(params.get('line')) || null };
     const pill = (s) => el('span', s, `pill st-${s.replace(/\s/g, '')}`);
     const resName = (no) => state.data?.resources.find((r) => r.no === no)?.name ?? no ?? '';
-
-    const qs = (extra) => `?job=${encodeURIComponent(jobNo)}${resourceNo ? `&resource=${encodeURIComponent(resourceNo)}` : ''}${extra ?? ''}`;
-    $('newOrderLink').href = `purchase-request.html${qs()}`;
-    $('consumeLink').href = `scan-to-job.html${qs()}`;
+    const fail = (text) => { $('msg').className = 'msg err'; $('msg').textContent = text; };
     $('returnsLink').href = RETURNS_URL;
 
     async function load() {
-      if (!jobNo) { $('msg').replaceChildren(el('div', 'Open this page from the EMR: it needs ?job=<BC job no.>', 'msg')); return; }
-      const r = await fetch(`${BASE}/purchasing/workspace${qs(`&scope=${state.scope}`)}`);
+      const r = await fetch(`${BASE}/purchasing/workspace?job=${encodeURIComponent(jobNo)}&scope=${state.scope}`);
       const body = await r.json();
-      if (!r.ok) { $('msg').replaceChildren(el('div', body.error ?? `Error ${r.status}`, 'msg')); return; }
+      if (!r.ok) { fail(body.error ?? `Error ${r.status}`); return; }
       state.data = body;
       for (const l of body.lines) l.deliveredDate = d10(l.receivedAt);
-      renderHeader(); fillFilters(); renderAll();
-    }
-
-    function renderHeader() {
-      const { job, jobs } = state.data;
-      const chip = (k, v, title) => { const c = el('span', '', 'chip'); c.title = title ?? ''; c.append(el('i', k), el('b', v)); return c; };
-      $('ctx').replaceChildren(
-        chip('Job', job.no, job.description ?? ''),
-        chip('Patient', job.customerName ?? (job.emrPatientId ?? '').slice(0, 8), job.emrPatientId ?? ''),
-        chip('Case', job.emrCaseNo ?? '–'),
-        chip('Location', job.locationCode ?? 'MAIN'),
-        ...(resourceNo ? [chip('CPO', resName(resourceNo) || resourceNo)] : []),
-      );
-      document.title = `${job.no} · Clinic Purchasing`;
-      $('nDevices').textContent = devices().length || '';
-      void jobs;
+      document.title = `${body.job.no} · Clinic Purchasing`;
+      fillFilters(); renderAll();
     }
 
     function fillFilters() {
@@ -358,7 +181,6 @@
     function renderHistory() {
       renderCues();
       const rows = filteredLines();
-      const tbody = $('historyTable').tBodies[0];
       const out = [];
       if ($('groupByJob').checked) {
         const groups = new Map();
@@ -371,10 +193,10 @@
           g.append(td); out.push(g, ...ls.map(historyRow));
         }
       } else out.push(...rows.map(historyRow));
-      if (!out.length) { const tr = el('tr'); const td = el('td', 'No order lines match. Clear a filter, or start a New order.', 'empty'); td.colSpan = 11; tr.append(td); out.push(tr); }
-      tbody.replaceChildren(...out);
+      if (!out.length) out.push(emptyRow(11, 'No order lines match. Clear a filter, or start a New order.'));
+      $('historyTable').tBodies[0].replaceChildren(...out);
       $('count').textContent = `${rows.length} of ${state.data.lines.length} lines`;
-      $('nHistory').textContent = state.data.lines.length || '';
+      setCount('history', state.data.lines.length);
       for (const th of $('historyTable').tHead.rows[0].cells) th.dataset.dir = th.dataset.k === state.sort.k ? state.sort.dir : '';
       renderPanel();
     }
@@ -447,7 +269,7 @@
         const tr = el('tr'); const st = el('td'); st.append(pill(l.displayStatus));
         const d = el('td', l.description ?? l.itemNo, 'desc'); d.title = `${l.itemNo} · ${l.description ?? ''}`;
         tr.append(d, el('td', l.vendor), el('td', String(l.quantity), 'num'), el('td', money(l.lineAmount), 'num'), el('td', l.expectedDate ?? ''), st);
-        tr.onclick = () => { state.selected = l.id; show('history'); };
+        tr.onclick = () => { state.selected = l.id; location.hash = '#history'; };
         return tr;
       }) : [emptyRow(6, 'No orders on this job yet.')]));
       $('jobUsageCount').textContent = `${used.length} entries`;
@@ -474,6 +296,7 @@
     function renderDevices() {
       const q = $('devQ').value.trim().toLowerCase();
       const all = devices();
+      setCount('devices', all.length);
       const rows = all.filter((d) => !q || [d.description, d.itemNo, d.id].some((v) => String(v ?? '').toLowerCase().includes(q)));
       $('devCount').textContent = `${rows.length} device${rows.length === 1 ? '' : 's'} on ${state.data.jobs.length} job${state.data.jobs.length === 1 ? '' : 's'}`;
       const out = [];
@@ -484,7 +307,7 @@
         td.textContent = `${job.no}  ·  ${job.caseNo ?? ''}  ·  ordered ${d10(job.createdAt)}  ·  ${job.location}${job.no === jobNo ? '  ·  this job' : ''}`;
         g.append(td); out.push(g);
         for (const d of ds) {
-          const tr = el('tr'); tr.style.cursor = 'default';
+          const tr = el('tr');
           const ret = el('td'); const a = el('a', 'Return ↗'); a.href = RETURNS_URL; a.target = '_blank'; a.rel = 'noopener'; ret.append(a);
           const desc = el('td', d.description, 'desc'); desc.title = d.description;
           tr.append(desc, el('td', d.itemNo, 'mono'), el('td', d.id ?? '–', 'mono'), el('td', String(d.qty), 'num'), el('td', d.how),
@@ -499,14 +322,13 @@
 
     function renderAll() { renderHistory(); renderJob(); renderDevices(); }
 
-    function show(view) {
-      for (const t of document.querySelectorAll('.tab')) t.setAttribute('aria-selected', String(t.dataset.view === view));
-      for (const v of ['history', 'job', 'devices']) $(`v-${v}`).hidden = v !== view;
-      if (location.hash !== `#${view}`) history.replaceState(null, '', `#${view}`);
+    function show() {
+      const view = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'history';
+      setActive(view);
+      for (const v of VIEWS) $(`v-${v}`).hidden = v !== view;
       if (state.data && view === 'history') renderHistory();
     }
 
-    for (const t of document.querySelectorAll('.tab')) t.onclick = () => show(t.dataset.view);
     for (const b of $('scope').children) b.onclick = () => { state.scope = b.dataset.scope; state.selected = null; load(); };
     for (const id of ['q', 'fStatus', 'fVendor', 'fClinician', 'groupByJob']) $(id).addEventListener('input', () => renderHistory());
     $('devQ').addEventListener('input', renderDevices);
@@ -522,9 +344,12 @@
       a.click(); URL.revokeObjectURL(a.href);
     };
     addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.selected) { state.selected = null; renderHistory(); } });
+    addEventListener('hashchange', show);
 
-    show(['history', 'job', 'devices'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'history');
-    load();
+    const ctx = await renderShell(VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'history');
+    show();
+    if (ctx.error) fail(ctx.error); else load();
+    void resourceNo;
   </script>
 </body>
 </html>

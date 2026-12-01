@@ -3,120 +3,108 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Scan to Job · Business Central</title>
+  <title>Consume from stock · Clinic Purchasing</title>
   <!--
     UC-08 Scan items to a job (1.12.2026). Jakob's "Process flow for scanning of Items" as a BC page: CPO opens it with
     the job no. → scans a barcode → BC checks the item exists (error if not) → lot/serial window if the item is tracked →
     lines are queued, qty adjustable → scan more or Post to Job. A barcode scanner types like a keyboard and ends with Enter,
-    so the scan field is a plain text box. Opened from the EMR with ?job=<BC job no.>&resource=<the CPO>.
+    so the scan field is a plain text box. Opened from the EMR with ?job=<BC job no.>&resource=<the CPO>[&embed=1].
+    Redesigned the same day with the Clinic Purchasing look: scan on the left, the lines to post on the right.
   -->
-  <link rel="stylesheet" href="bc-page.css">
+  <link rel="stylesheet" href="purchasing.css">
   <style>
-    .scanbox { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    .scanbox input { font-size: 20px; padding: 8px 10px; max-width: 420px; }
-    .tracking { border: 2px solid var(--accent); border-radius: 4px; padding: 10px 14px; margin-top: 10px; background: var(--hover); }
+    .scanbox { display: flex; gap: 8px; align-items: center; }
+    .scanbox input { flex: 1; min-width: 0; font-size: 20px; height: 48px; padding: 0 14px; border: 2px solid var(--accent); border-radius: 8px; background: var(--surface); }
+    .scanbox input:focus { outline: 3px solid var(--accent-soft); }
+    .tracking { border: 1px solid var(--accent); border-radius: 8px; padding: 10px 14px; margin-top: 12px; background: var(--accent-soft); }
     .tracking[hidden] { display: none; }
-    .tracking .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
-    .tracking input { max-width: 260px; font-size: 16px; }
-    .flash { animation: flash 0.8s ease-out; } @keyframes flash { from { background: var(--hover); } to { background: transparent; } }
-    button.code { background: none; border: 1px solid var(--line); border-radius: 4px; padding: 2px 8px; cursor: pointer; color: var(--ink); }
+    .tracking .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+    .tracking input { flex: 1; min-width: 160px; font-size: 16px; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+    button.code { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; cursor: pointer; }
     button.code:hover { border-color: var(--accent); }
+    details.card > summary { padding: 10px 14px; cursor: pointer; font-weight: 650; list-style: none; display: flex; gap: 10px; align-items: center; }
+    details.card > summary::after { content: '⌄'; margin-left: auto; color: var(--muted); }
+    details.card[open] > summary { border-bottom: 1px solid var(--line2); }
   </style>
 </head>
 <body>
-  <div class="appbar"><b>Dynamics 365 Business Central</b><span>(simulated) · Embla Clinics</span></div>
   <main>
-    <div class="crumbs">Jobs › <span id="crumbJob">…</span> › Scan to Job</div>
-    <h1>Scan to Job <span class="muted" id="titleJob"></span></h1>
-    <div class="actions">
-      <button class="primary" id="post" disabled>✔ Post to Job</button>
-      <button id="clear">Clear lines</button>
-      <button id="reload">↻ Refresh</button>
-    </div>
     <div class="msg" id="msg"></div>
-
-    <details class="fasttab" open>
-      <summary>General</summary>
-      <div class="ft-body fields" id="general"><span class="muted">Loading…</span></div>
-    </details>
-
-    <details class="fasttab" open>
-      <summary>Scan</summary>
-      <div class="ft-body">
-        <p class="hint">Scan the item's barcode (or type the item no.) and press Enter. A GS1 label brings its lot or serial no. along;
-          with a plain barcode, items with lot or serial tracking ask for it next.</p>
-        <div class="scanbox">
-          <input id="scan" autocomplete="off" placeholder="Scan barcode…" autofocus>
-          <button class="act" id="scanBtn">Validate</button>
-        </div>
-        <div class="tracking" id="tracking" hidden>
-          <div><b id="trkItem"></b> <span class="muted" id="trkHint"></span></div>
-          <div class="row">
-            <label id="trkLabel" for="trkInput">Serial No.</label>
-            <input id="trkInput" autocomplete="off">
-            <button class="act" id="trkOk">OK</button>
-            <button class="act" id="trkCancel">Cancel</button>
+    <div class="split">
+      <div class="stack">
+        <div class="card">
+          <div class="head"><h2>Scan</h2><span class="faint small">Scan the barcode (or type the item no.) and press Enter. A GS1 label brings its lot or serial no.</span></div>
+          <div class="body">
+            <div class="scanbox">
+              <input id="scan" autocomplete="off" placeholder="Scan barcode…" autofocus>
+              <button class="btn" id="scanBtn">Validate</button>
+            </div>
+            <div class="tracking" id="tracking" hidden>
+              <div><b id="trkItem"></b> <span class="muted" id="trkHint"></span></div>
+              <div class="row">
+                <label id="trkLabel" for="trkInput">Serial No.</label>
+                <input id="trkInput" autocomplete="off">
+                <button class="btn primary" id="trkOk">OK</button>
+                <button class="btn" id="trkCancel">Cancel</button>
+              </div>
+            </div>
           </div>
         </div>
+
+        <div class="card">
+          <div class="head"><h2>Items posted to this job</h2><div class="spacer"></div><button class="act" id="reload">↻ Refresh</button></div>
+          <div class="tablewrap free"><table class="plain">
+            <thead><tr><th>Posted</th><th>Item</th><th>Serial / lot</th><th class="num">Qty</th><th class="num">Total cost</th><th>From</th><th>By</th></tr></thead>
+            <tbody id="posted"></tbody>
+          </table></div>
+        </div>
+
+        <details class="card">
+          <summary>Test barcodes <span class="faint small" style="font-weight:400">simulation only: click a code to "scan" it</span></summary>
+          <div class="body">
+            <p class="hint"><b>EAN-13</b> says only which item it is, so BC asks for the lot or serial no. <b>GS1</b> (as on real O&amp;P labels:
+              GTIN (01), expiry (17), lot (10), serial (21)) carries them, so the line is added at once. The expired label shows BC refusing an expired lot.</p>
+            <div class="tablewrap free"><table class="plain">
+              <thead><tr><th>EAN-13</th><th>GS1 label</th><th>Item</th><th>Tracking</th><th class="num">In stock</th></tr></thead>
+              <tbody id="codes"></tbody>
+            </table></div>
+          </div>
+        </details>
       </div>
-    </details>
 
-    <details class="fasttab" open>
-      <summary>Lines to post <span class="muted" id="lineCount"></span></summary>
-      <div class="ft-body tablewrap"><table>
-        <thead><tr><th>Item</th><th>Description</th><th>Serial / Lot No.</th><th class="num">Qty</th><th class="num">In stock here</th><th class="num">Unit cost</th><th></th></tr></thead>
-        <tbody id="lines"></tbody>
-      </table></div>
-    </details>
-
-    <details class="fasttab" open>
-      <summary>Items posted to this job</summary>
-      <div class="ft-body tablewrap"><table>
-        <thead><tr><th>Posted</th><th>Item</th><th>Serial / Lot No.</th><th class="num">Qty</th><th class="num">Total cost</th><th>From</th><th>By</th></tr></thead>
-        <tbody id="posted"></tbody>
-      </table></div>
-    </details>
-
-    <details class="fasttab">
-      <summary>Test barcodes (simulation only)</summary>
-      <div class="ft-body">
-        <p class="hint">A clinic has a scanner and labels on the shelf. Here, click a code to "scan" it. <b>EAN-13</b> says only which
-          item it is, so BC asks for the lot or serial no. <b>GS1</b> (as on real O&amp;P labels: GTIN (01), expiry (17), lot (10),
-          serial (21)) carries them, so the line is added at once. The expired label shows BC refusing an expired lot.</p>
-        <div class="tablewrap"><table>
-          <thead><tr><th>EAN-13</th><th>GS1 label</th><th>Item</th><th>Tracking</th><th class="num">In stock here</th></tr></thead>
-          <tbody id="codes"></tbody>
-        </table></div>
-      </div>
-    </details>
+      <aside>
+        <div class="card">
+          <div class="head"><h2>Lines to post</h2><span class="faint" id="lineCount"></span><div class="spacer"></div><button class="act" id="clear">Clear</button></div>
+          <div class="tablewrap free"><table class="plain">
+            <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Cost</th><th></th></tr></thead>
+            <tbody id="lines"></tbody>
+          </table></div>
+          <div class="body"><button class="btn primary big" id="post" style="width:100%" disabled>Post to job</button></div>
+        </div>
+      </aside>
+    </div>
   </main>
   <script type="module">
-    const BASE = location.pathname.startsWith('/bc') ? '/bc' : '';
+    import { BASE, jobNo, resourceNo, renderShell } from './purchasing-shell.js';
     const api = (url, opts) => fetch(BASE + url, opts).then(async (r) => ({ ok: r.ok, ...(await r.json()) }));
     const getJson = (url) => fetch(BASE + url).then((r) => r.json());
     const $ = (id) => document.getElementById(id);
     const el = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text ?? '', className: cls ?? '' });
-    const money = (n) => (n ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const params = new URLSearchParams(location.search);
-    const jobNo = params.get('job') ?? '';
-    const resourceNo = params.get('resource') ?? '';
+    const money = (n) => (n ?? 0).toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 });
     let job = null;
+    let resources = [];
     let pending = null; // item waiting for its lot/serial no.
     const lines = []; // { item, qty, serialNo, lotNo }
 
     const say = (text, ok) => { $('msg').className = `msg ${ok ? 'ok' : 'err'}`; $('msg').textContent = text; };
-    const field = (label, value) => { const d = el('div', '', 'field'); d.append(el('span', label), el('span', value ?? '–', 'ro')); return d; };
+    const emptyRow = (n, text) => { const tr = el('tr'); const td = el('td', text, 'empty'); td.colSpan = n; tr.append(td); return tr; };
     const location_ = () => job?.locationCode ?? 'MAIN';
+    const resName = (no) => resources.find((r) => r.no === no)?.name ?? no ?? '';
 
     async function loadContext() {
-      if (!jobNo) { say('Open this page from the EMR: it needs ?job=<BC job no.>'); return; }
-      const r = await api(`/purchasing/request/context?job=${encodeURIComponent(jobNo)}`);
-      if (!r.ok) { say(r.error); return; }
-      job = r.job;
-      $('crumbJob').textContent = job.no; $('titleJob').textContent = `· ${job.no}`;
-      $('general').replaceChildren(field('Job No.', job.no), field('Description', job.description), field('Location', location_()),
-        field('Scanned by (resource)', resourceNo || '–'), field('EMR case', job.emrCaseNo ? `${job.sourceType ?? ''} ${job.emrCaseNo}` : '–'),
-        field('Job status', job.status));
+      const r = await renderShell('consume');
+      if (r.error) { say(r.error); return; }
+      job = r.job; resources = r.resources ?? [];
       if (job.status !== 'Open') say(`Job ${job.no} is ${job.status}: nothing can be posted to it.`);
       loadPosted(); loadCodes();
     }
@@ -198,25 +186,27 @@
         }
         const rm = el('button', '✕', 'act'); rm.title = 'Remove';
         rm.onclick = () => { lines.splice(i, 1); renderLines(); };
-        const a = el('td'); a.append(rm);
-        tr.append(el('td', l.item.itemNo), el('td', l.item.description),
-          el('td', l.serialNo ?? (l.lotNo ? `Lot ${l.lotNo}${l.expiry ? ` · exp. ${l.expiry}` : ''}` : '–')), q,
-          el('td', String(l.item.stock), `num ${l.item.stock <= 0 ? 'err' : ''}`), el('td', money(l.item.unitCost), 'num'), a);
+        const a = el('td', '', 'num'); a.append(rm);
+        const item = el('td', '', 'wrap');
+        const track = l.serialNo ? `SN ${l.serialNo}` : l.lotNo ? `Lot ${l.lotNo}${l.expiry ? ` · exp. ${l.expiry}` : ''}` : '';
+        item.append(el('div', l.item.description), el('div', `${l.item.itemNo}${track ? ' · ' + track : ''} · ${l.item.stock} in stock`, `small mono ${l.item.stock <= 0 ? 'err' : 'muted'}`));
+        tr.append(item, q, el('td', money(l.item.unitCost), 'num'), a);
         return tr;
       });
-      $('lines').replaceChildren(...(rows.length ? rows : [Object.assign(el('tr'), { innerHTML: '<td colspan="7" class="muted">Nothing scanned yet</td>' })]));
-      $('lineCount').textContent = lines.length ? `(${lines.length})` : '';
+      $('lines').replaceChildren(...(rows.length ? rows : [emptyRow(4, 'Nothing scanned yet')]));
+      $('lineCount').textContent = lines.length ? `${lines.length} line${lines.length === 1 ? '' : 's'}` : '';
       $('post').disabled = !lines.length || job?.status !== 'Open';
     }
 
     async function loadPosted() {
       const rows = (await getJson(`/job/itemJobs?jobNo=${encodeURIComponent(jobNo)}`)).map((e) => {
         const tr = document.createElement('tr');
-        tr.append(el('td', e.postingDate), el('td', `${e.itemNo} · ${e.itemDescription}`), el('td', e.serialNo || (e.lotNo ? `Lot ${e.lotNo}` : '–')),
-          el('td', String(e.quantity), 'num'), el('td', money(e.totalCost), 'num'), el('td', e.source), el('td', e.resourceNo ?? ''));
+        const item = el('td', e.itemDescription, 'desc'); item.title = `${e.itemNo} · ${e.itemDescription}`;
+        tr.append(el('td', e.postingDate), item, el('td', e.serialNo || (e.lotNo ? `Lot ${e.lotNo}` : '–'), 'mono'),
+          el('td', String(e.quantity), 'num'), el('td', money(e.totalCost), 'num'), el('td', e.source), el('td', resName(e.resourceNo)));
         return tr;
       });
-      $('posted').replaceChildren(...(rows.length ? rows.reverse() : [Object.assign(el('tr'), { innerHTML: '<td colspan="7" class="muted">Nothing posted to this job yet</td>' })]));
+      $('posted').replaceChildren(...(rows.length ? rows.reverse() : [emptyRow(7, 'Nothing posted to this job yet')]));
     }
 
     async function loadCodes() {
@@ -225,10 +215,10 @@
         const tr = document.createElement('tr');
         const codeButton = (code, title) => { const b = el('button', code, 'code mono'); b.title = title; b.onclick = () => scan(code); return b; };
         const td = el('td'); td.append(codeButton(c.barcode, 'Plain EAN-13: item only'));
-        const g = el('td');
+        const g = el('td', '', 'wrap');
         g.append(codeButton(c.gs1, 'GS1: item + lot/serial + expiry'));
         if (c.gs1Expired) { g.append(el('br')); const x = codeButton(c.gs1Expired, 'GS1 label with an expired lot'); x.style.opacity = '.7'; g.append(x, el('span', ' expired', 'small err')); }
-        tr.append(td, g, el('td', `${c.itemNo} · ${c.description}`), el('td', c.tracking), el('td', String(c.stock), `num ${c.stock <= 0 ? 'err' : ''}`));
+        tr.append(td, g, el('td', `${c.itemNo} · ${c.description}`, 'desc'), el('td', c.tracking), el('td', String(c.stock), `num ${c.stock <= 0 ? 'err' : ''}`));
         return tr;
       }));
     }

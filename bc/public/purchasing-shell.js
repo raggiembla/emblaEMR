@@ -1,0 +1,77 @@
+// Clinic Purchasing (1.12.2026): the header shared by the five purchasing pages. Shows the job context as chips and
+// one tab row: New order · Consume from stock · Order history · Job summary · Received devices, like the Purchase
+// Module's menu, but the pages are BC's. Keeps ?job=, ?resource= and ?embed=1 (opened inside the EMR) on every link.
+export const BASE = location.pathname.startsWith('/bc') ? '/bc' : '';
+const params = new URLSearchParams(location.search);
+export const jobNo = params.get('job') ?? '';
+export const resourceNo = params.get('resource') ?? '';
+export const embed = params.get('embed') === '1';
+
+const TABS = [
+  ['order', 'New order', 'purchase-request.html'],
+  ['consume', 'Consume from stock', 'scan-to-job.html'],
+  ['history', 'Order history', 'purchasing.html#history'],
+  ['job', 'Job summary', 'purchasing.html#job'],
+  ['devices', 'Received devices', 'purchasing.html#devices'],
+];
+
+/** A link to another purchasing page with the same job, resource and embed flag. */
+export function link(page) {
+  const [file, hash] = page.split('#');
+  const p = new URLSearchParams();
+  if (jobNo) p.set('job', jobNo);
+  if (resourceNo) p.set('resource', resourceNo);
+  if (embed) p.set('embed', '1');
+  return `${file}?${p}${hash ? `#${hash}` : ''}`;
+}
+
+const el = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text ?? '', className: cls ?? '' });
+
+export function setActive(key) {
+  for (const a of document.querySelectorAll('header.shell .tab')) a.setAttribute('aria-selected', String(a.dataset.key === key));
+}
+
+export function setCount(key, n) {
+  const s = document.querySelector(`header.shell .tab[data-key="${key}"] .n`);
+  if (s) s.textContent = n ? String(n) : '';
+}
+
+/** Renders the header and returns the job context ({ job, deliveryTo, resources }) or { error }. */
+export async function renderShell(active) {
+  document.body.classList.toggle('embed', embed);
+  const header = el('header', '', 'shell');
+  const bar = el('div', '', 'bar');
+  const brand = el('div', '', 'brand');
+  brand.append(el('b', 'Clinic Purchasing'), el('span', 'Business Central (simulated)'));
+  const ctx = el('div', '', 'ctx');
+  bar.append(brand, ctx);
+  const nav = el('nav', '', 'tabs');
+  nav.setAttribute('role', 'tablist');
+  for (const [key, label, page] of TABS) {
+    const a = el('a', label, 'tab');
+    a.href = link(page);
+    a.dataset.key = key;
+    a.setAttribute('role', 'tab');
+    a.append(el('span', '', 'n'));
+    nav.append(a);
+  }
+  header.append(bar, nav);
+  document.body.prepend(header);
+  setActive(active);
+  if (!jobNo) return { error: 'Open this page from the EMR: it needs ?job=<BC job no.>' };
+  const r = await fetch(`${BASE}/purchasing/request/context?job=${encodeURIComponent(jobNo)}`);
+  const body = await r.json();
+  if (!r.ok) return { error: body.error ?? `Error ${r.status}` };
+  const { job, resources } = body;
+  const chip = (k, v, title) => { const c = el('span', '', 'chip'); c.title = title ?? ''; c.append(el('i', k), el('b', v)); return c; };
+  const cpo = resources.find((x) => x.no === resourceNo)?.name ?? resourceNo;
+  ctx.append(
+    chip('Job', job.no, `${job.description ?? ''} · ${job.status}`),
+    chip('Patient', job.customerName ?? (job.emrPatientId ?? '').slice(0, 8), job.emrPatientId ?? ''),
+    chip('Case', job.emrCaseNo ?? '–'),
+    chip('Location', job.locationCode ?? 'MAIN'),
+    ...(cpo ? [chip('CPO', cpo)] : []),
+  );
+  if (job.status !== 'Open') ctx.append(chip('Status', job.status));
+  return body;
+}

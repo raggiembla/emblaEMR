@@ -3,112 +3,92 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Purchase Request · Business Central</title>
+  <title>New order · Clinic Purchasing</title>
   <!--
-    UC-07 Purchase request in BC (1.12.2026). Jakob's Purchase Module screen ("Add products" / "Send Order"), built only
-    from what a standard BC page has: a card page with FastTabs (General, Delivery), a list part to search items and
-    catalog (nonstock) items, a basket part, an action bar, and a list part of the job's request lines with their status.
-    The EMR opens it with ?job=<BC job no.>&resource=<the CPO>. No Purchase Module web app in between.
+    UC-07 Purchase request in BC (1.12.2026). Jakob's Purchase Module screen ("Add products" / "Send Order") as a BC page:
+    search BC items and catalog (nonstock) items, incl. real Profisee items when synced, a basket with delivery fields,
+    and the job's request lines with their status. Redesigned the same day with the Clinic Purchasing look
+    (purchasing.css, purchasing-shell.js): item list on the left, basket and delivery on the right like a shop's cart.
+    Opened from the EMR with ?job=<BC job no.>&resource=<the CPO>[&embed=1]. No Purchase Module web app in between.
   -->
-  <link rel="stylesheet" href="bc-page.css">
+  <link rel="stylesheet" href="purchasing.css">
 </head>
 <body>
-  <div class="appbar"><b>Dynamics 365 Business Central</b><span>(simulated) · Embla Clinics</span></div>
   <main>
-    <div class="crumbs">Jobs › <span id="crumbJob">…</span> › Purchase Request</div>
-    <h1>Purchase Request <span class="muted" id="titleJob"></span></h1>
-    <div class="actions">
-      <button class="primary" id="send" disabled>✔ Send Order</button>
-      <button id="clear">Clear basket</button>
-      <button id="reload">↻ Refresh</button>
-    </div>
     <div class="msg" id="msg"></div>
-
-    <details class="fasttab" open>
-      <summary>General</summary>
-      <div class="ft-body fields" id="general"><span class="muted">Loading…</span></div>
-    </details>
-
-    <details class="fasttab" open>
-      <summary>Add products</summary>
-      <div class="ft-body">
-        <p class="hint">Search BC items and the catalog (nonstock items from Profisee's vendor price lists). An item not yet in BC is
-          created from the catalog when you send.</p>
-        <div class="search">
-          <input id="q" type="search" placeholder="Item no., description, vendor item no. or HCPCS">
-          <select id="vendor"><option value="">All vendors</option></select>
+    <div class="split">
+      <div class="stack">
+        <div class="card">
+          <div class="head">
+            <h2>Add products</h2>
+            <span class="faint small">BC items and the catalog (Profisee's vendor price lists). A catalog item is created in BC when you send.</span>
+          </div>
+          <div class="filters">
+            <div class="search"><input id="q" type="search" placeholder="Item no., description, vendor item no. or HCPCS" autofocus></div>
+            <select class="f" id="vendor"><option value="">All vendors</option></select>
+            <button class="btn ghost" id="reload">↻ Refresh</button>
+          </div>
+          <div class="tablewrap" style="max-height: calc(100vh - 360px)"><table class="plain">
+            <thead><tr><th>No.</th><th>Description</th><th>Vendor</th><th>HCPCS</th><th class="num">Unit cost</th><th class="num">In stock</th><th></th></tr></thead>
+            <tbody id="results"></tbody>
+          </table></div>
         </div>
-        <div class="tablewrap"><table>
-          <thead><tr><th>No.</th><th>Description</th><th>Vendor</th><th>HCPCS</th><th class="num">Unit cost</th><th class="num">In stock here</th><th></th></tr></thead>
-          <tbody id="results"></tbody>
-        </table></div>
+
+        <div class="card">
+          <div class="head"><h2>Purchase requests for this job</h2><span class="faint small">Full history: the Order history tab</span></div>
+          <div class="tablewrap free"><table class="plain">
+            <thead><tr><th>Request</th><th>Item</th><th class="num">Qty</th><th>Status</th><th>PO</th><th>Requested</th><th>Promised</th><th>By</th><th></th></tr></thead>
+            <tbody id="lines"></tbody>
+          </table></div>
+        </div>
       </div>
-    </details>
 
-    <details class="fasttab" open>
-      <summary>Basket <span class="muted" id="basketCount"></span></summary>
-      <div class="ft-body tablewrap"><table>
-        <thead><tr><th>No.</th><th>Description</th><th>Vendor</th><th class="num">Qty</th><th class="num">Unit cost</th><th class="num">Amount</th><th></th></tr></thead>
-        <tbody id="basket"></tbody>
-      </table></div>
-    </details>
-
-    <details class="fasttab" open>
-      <summary>Delivery</summary>
-      <div class="ft-body fields">
-        <label class="field"><span>Delivery</span><select id="deliveryTo"></select></label>
-        <label class="field"><span>Delivery instructions</span><input id="deliveryNote" maxlength="100" placeholder="Free text for the vendor or the clinic"></label>
-        <label class="field"><span>Requested delivery date</span><input id="requestedDate" type="date"></label>
-        <label class="field"><span>Acute</span><span><input id="acute" type="checkbox"> <span class="small muted">Order now, skip the requisition worksheet</span></span></label>
-        <label class="field"><span>Order placed on website</span><span><input id="website" type="checkbox"> <span class="small muted">Already ordered on the vendor's website: BC makes the PO but does not send it</span></span></label>
-      </div>
-    </details>
-
-    <details class="fasttab" open>
-      <summary>Purchase requests for this job</summary>
-      <div class="ft-body tablewrap"><table>
-        <thead><tr><th>Request</th><th>Item</th><th class="num">Qty</th><th>Status</th><th>PO</th><th>Requested</th><th>Promised</th><th>By</th><th></th></tr></thead>
-        <tbody id="lines"></tbody>
-      </table></div>
-    </details>
+      <aside>
+        <div class="card">
+          <div class="head"><h2>Basket</h2><span class="faint" id="basketCount"></span><div class="spacer"></div><button class="act" id="clear">Clear</button></div>
+          <div class="tablewrap free"><table class="plain">
+            <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Amount</th><th></th></tr></thead>
+            <tbody id="basket"></tbody>
+          </table></div>
+          <div class="total"><span class="muted">Total cost</span><b id="basketTotal">$0</b></div>
+        </div>
+        <div class="card">
+          <div class="head"><h2>Delivery</h2></div>
+          <div class="body form">
+            <label>Delivery<select id="deliveryTo"></select></label>
+            <label>Delivery instructions<input id="deliveryNote" maxlength="100" placeholder="Free text for the vendor or the clinic"></label>
+            <label>Requested delivery date<input id="requestedDate" type="date"></label>
+            <label class="check"><input id="acute" type="checkbox"><div>Acute<span>Order now, skip the requisition worksheet</span></div></label>
+            <label class="check"><input id="website" type="checkbox"><div>Already ordered on the vendor's website<span>BC makes the PO but does not send it</span></div></label>
+            <button class="btn primary big" id="send" disabled>Send order</button>
+          </div>
+        </div>
+      </aside>
+    </div>
   </main>
   <script type="module">
-    const BASE = location.pathname.startsWith('/bc') ? '/bc' : '';
+    import { BASE, jobNo, resourceNo, renderShell } from './purchasing-shell.js';
     const api = (url, opts) => fetch(BASE + url, opts).then(async (r) => ({ ok: r.ok, ...(await r.json()) }));
     const getJson = (url) => fetch(BASE + url).then((r) => r.json());
     const post = (url, body) => api(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) });
     const $ = (id) => document.getElementById(id);
     const el = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text ?? '', className: cls ?? '' });
-    const money = (n) => (n ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const money = (n) => (n ?? 0).toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 });
     const params = new URLSearchParams(location.search);
-    const jobNo = params.get('job') ?? '';
-    const resourceNo = params.get('resource') ?? '';
     const basket = new Map(); // key → { row, qty }
     let ctx = null;
 
     const say = (text, ok) => { $('msg').className = `msg ${ok ? 'ok' : 'err'}`; $('msg').textContent = text; };
     const pill = (status) => el('span', status, `pill s-${status.replace(/\s/g, '')}`);
-    const field = (label, value) => {
-      const d = el('div', '', 'field');
-      d.append(el('span', label), el('span', value ?? '–', 'ro'));
-      return d;
-    };
+    const emptyRow = (n, text) => { const tr = el('tr'); const td = el('td', text, 'empty'); td.colSpan = n; tr.append(td); return tr; };
+    const resName = (no) => ctx?.resources?.find((r) => r.no === no)?.name ?? no ?? '';
 
     async function loadContext() {
-      if (!jobNo) { say('Open this page from the EMR: it needs ?job=<BC job no.>'); return; }
-      const r = await api(`/purchasing/request/context?job=${encodeURIComponent(jobNo)}`);
-      if (!r.ok) { say(r.error); return; }
+      const r = await renderShell('order');
+      if (r.error) { say(r.error); return; }
       ctx = r;
-      const j = r.job;
-      $('crumbJob').textContent = j.no; $('titleJob').textContent = `· ${j.no}`;
-      $('general').replaceChildren(
-        field('Job No.', j.no), field('Description', j.description), field('Customer (payer)', `${j.customerNo} · ${j.customerName ?? ''}`),
-        field('Location', j.locationCode ?? 'MAIN'), field('Requested by (resource)', resourceNo || '–'),
-        field('EMR case', j.emrCaseNo ? `${j.sourceType ?? ''} ${j.emrCaseNo}` : '–'), field('EMR patient ID', j.emrPatientId),
-        field('Job status', j.status),
-      );
       $('deliveryTo').replaceChildren(el('option', ''), ...r.deliveryTo.map((d) => el('option', d)));
-      if (j.status !== 'Open') say(`Job ${j.no} is ${j.status}: no new requests can be sent for it.`);
+      if (r.job.status !== 'Open') say(`Job ${r.job.no} is ${r.job.status}: no new requests can be sent for it.`);
       await search();
       await loadLines();
     }
@@ -119,46 +99,53 @@
       const q = encodeURIComponent($('q').value.trim());
       const r = await getJson(`/purchasing/request/search?q=${q}&vendor=${encodeURIComponent($('vendor').value)}&location=${encodeURIComponent(ctx.job.locationCode ?? 'MAIN')}`);
       if ($('vendor').options.length === 1) $('vendor').append(...r.vendors.map((v) => el('option', v)));
-      const rows = r.rows.slice(0, 50).map((x) => {
+      const rows = r.rows.slice(0, 100).map((x) => {
         const tr = document.createElement('tr');
-        const no = el('td', x.no ?? x.vendorItemNo);
-        if (!x.inBc) no.append(el('div', x.source === 'profisee' ? 'Not in BC · Profisee' : 'Not in BC · catalog', 'nobc'));
+        const no = el('td', x.no ?? x.vendorItemNo, 'mono');
+        if (!x.inBc) no.append(el('span', x.source === 'profisee' ? 'Profisee' : 'Catalog', 'tag pf'));
+        const desc = el('td', x.description, 'desc'); desc.title = x.description;
         const cost = el('td', money(x.unitCost), 'num');
-        if (x.currency && x.currency !== 'USD') cost.append(el('div', `${x.vendorUnitCost} ${x.currency}${x.uom ? ' / ' + x.uom : ''}`, 'nobc'));
+        if (x.currency && x.currency !== 'USD') cost.title = `${x.vendorUnitCost} ${x.currency}${x.uom ? ' / ' + x.uom : ''} (vendor price)`;
         const add = el('button', '+ Add', 'act');
         add.onclick = () => {
           const key = x.no ?? x.entryNo;
           const cur = basket.get(key);
           basket.set(key, { row: x, qty: (cur?.qty ?? 0) + 1 });
-          renderBasket();
+          renderBasket(key);
         };
-        const actions = el('td');
+        const actions = el('td', '', 'num');
         actions.append(add);
-        tr.append(no, el('td', x.description), el('td', x.vendor), el('td', x.hcpcs ?? ''), cost,
+        tr.append(no, desc, el('td', x.vendor), el('td', x.hcpcs ?? '', 'mono'), cost,
           el('td', x.inBc ? String(x.stock) : '–', `num ${x.inBc && x.stock <= 0 ? 'err' : ''}`), actions);
         return tr;
       });
-      $('results').replaceChildren(...(rows.length ? rows : [Object.assign(el('tr'), { innerHTML: '<td colspan="7" class="muted">No items match</td>' })]));
+      $('results').replaceChildren(...(rows.length ? rows : [emptyRow(7, 'No items match')]));
     }
 
-    function renderBasket() {
+    function renderBasket(flashKey) {
+      let total = 0;
       const rows = [...basket.entries()].map(([key, b]) => {
         const tr = document.createElement('tr');
+        if (key === flashKey) tr.className = 'flash';
         const qty = Object.assign(el('input', '', 'qty'), { type: 'number', min: 1, step: 1, value: b.qty });
-        qty.oninput = () => { b.qty = Number(qty.value); amount.textContent = money(b.qty * b.row.unitCost); };
+        qty.oninput = () => { b.qty = Number(qty.value); amount.textContent = money(b.qty * b.row.unitCost); updateTotal(); };
         const q = el('td', '', 'num'); q.append(qty);
         const amount = el('td', money(b.qty * b.row.unitCost), 'num');
+        total += b.qty * b.row.unitCost;
         const rm = el('button', '✕', 'act'); rm.title = 'Remove';
         rm.onclick = () => { basket.delete(key); renderBasket(); };
-        const a = el('td'); a.append(rm);
-        tr.append(el('td', b.row.no ?? `${b.row.vendorItemNo} (new)`), el('td', b.row.description), el('td', b.row.vendor), q,
-          el('td', money(b.row.unitCost), 'num'), amount, a);
+        const a = el('td', '', 'num'); a.append(rm);
+        const item = el('td', '', 'wrap');
+        item.append(el('div', b.row.description), el('div', b.row.no ?? `${b.row.vendorItemNo} · new in BC`, 'small muted mono'));
+        tr.append(item, q, amount, a);
         return tr;
       });
-      $('basket').replaceChildren(...(rows.length ? rows : [Object.assign(el('tr'), { innerHTML: '<td colspan="7" class="muted">There is nothing in the basket</td>' })]));
-      $('basketCount').textContent = basket.size ? `(${basket.size})` : '';
+      $('basket').replaceChildren(...(rows.length ? rows : [emptyRow(4, 'The basket is empty. Add products from the list.')]));
+      $('basketCount').textContent = basket.size ? `${basket.size} item${basket.size === 1 ? '' : 's'}` : '';
+      $('basketTotal').textContent = money(total);
       $('send').disabled = !basket.size || ctx?.job.status !== 'Open';
     }
+    const updateTotal = () => { $('basketTotal').textContent = money([...basket.values()].reduce((s, b) => s + b.qty * b.row.unitCost, 0)); };
 
     async function loadLines() {
       if (!ctx) return;
@@ -166,19 +153,22 @@
       const rows = lines.map((l) => {
         const tr = document.createElement('tr');
         const st = el('td'); st.append(pill(l.status));
-        if (l.reason) st.append(el('div', l.reason, 'small muted'));
-        if (l.poNo && l.sentToVendor === false) st.append(el('div', 'Ordered on website: PO not sent', 'small muted'));
-        const a = el('td');
+        if (l.reason) st.title = l.reason;
+        if (l.poNo && l.sentToVendor === false) st.append(el('span', 'Web', 'tag'));
+        const a = el('td', '', 'num');
         if (['Requested', 'On Hold', 'To Be Ordered'].includes(l.status)) {
           const c = el('button', 'Cancel', 'act');
           c.onclick = async () => { const r = await post(`/purchasing/requestLines/${l.id}/cancel`); say(r.ok ? `Line canceled: ${l.itemNo}` : r.error, r.ok); loadLines(); };
           a.append(c);
         }
-        tr.append(el('td', `${l.requestNo}${l.acute ? ' · acute' : ''}`), el('td', `${l.itemNo} · ${l.description ?? ''}`), el('td', String(l.quantity), 'num'),
-          st, el('td', l.poNo ?? ''), el('td', l.requestedDate ?? ''), el('td', l.promisedDate ?? ''), el('td', l.resourceNo ?? ''), a);
+        const item = el('td', l.description ?? l.itemNo, 'desc'); item.title = `${l.itemNo} · ${l.description ?? ''}${l.reason ? `\n${l.reason}` : ''}`;
+        const req = el('td', l.requestNo, 'mono');
+        if (l.acute) req.append(el('span', 'Acute', 'tag acute'));
+        tr.append(req, item, el('td', String(l.quantity), 'num'),
+          st, el('td', l.poNo ?? '', 'mono'), el('td', l.requestedDate ?? ''), el('td', l.promisedDate ?? ''), el('td', resName(l.resourceNo)), a);
         return tr;
       });
-      $('lines').replaceChildren(...(rows.length ? rows : [Object.assign(el('tr'), { innerHTML: '<td colspan="9" class="muted">No purchase requests for this job yet</td>' })]));
+      $('lines').replaceChildren(...(rows.length ? rows : [emptyRow(9, 'No purchase requests for this job yet')]));
     }
 
     $('q').oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(search, 200); };

@@ -676,6 +676,15 @@ button.link-button:hover:not(:disabled) { color: var(--accent); }
 .pc-tabs a.active .pc-tab-bc { color: #0b5e3b; }
 .pc-panel { background: var(--panel); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 8px 8px; padding: 1rem; min-width: 0; }
 .pc-right { min-width: 0; }
+/* Purchasing tab: BC's Clinic Purchasing pages inside the patient screen */
+.pf { display: grid; gap: 0.6rem; margin: -0.4rem; }
+/* The purchasing pages need the width: the patient's profile column steps aside (the BC header shows the patient). */
+.pc-layout:has(.pf) { grid-template-columns: minmax(0, 1fr); }
+.pc-layout:has(.pf) > .pc-left { display: none; }
+.pf-bar { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; font-size: 0.85rem; }
+.pf-bar select { padding: 0.25rem 0.4rem; }
+.pf-bc { margin-left: auto; font-size: 0.7rem; font-weight: 700; color: #0b5e3b; background: #dff5e8; border-radius: 999px; padding: 0.1rem 0.6rem; }
+.pf-frame { width: 100%; height: calc(100vh - 190px); min-height: 560px; border: 1px solid var(--line); border-radius: 8px; background: #f5f6f8; }
 .pc-h { font-size: 0.95rem; font-weight: 600; border-bottom: 2px solid #2b5b8f; padding-bottom: 0.2rem; margin: 1rem 0 0.6rem; }
 .pc-h:first-of-type { margin-top: 0.2rem; }
 .pc-critical { margin: 0; padding-left: 1.1rem; color: #b42318; font-size: 0.88rem; }

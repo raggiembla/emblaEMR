@@ -7,6 +7,7 @@
     "setup": "npm install && npm --prefix server install && npm --prefix web install && npm --prefix bc install && npm --prefix gateway install && npm --prefix control install && npm --prefix clinicbuddy-sim install && npm --prefix adapter install && npm --prefix server run import",
     "import": "npm --prefix server run import",
     "dev": "concurrently -n ctl,us,eu,au,web,gw,bc,cb,adp -c white,blue,cyan,green,greenBright,magenta,yellow,red,gray \"npm --prefix control run dev\" \"npm --prefix server run dev:us\" \"npm --prefix server run dev:eu\" \"npm --prefix server run dev:au\" \"npm --prefix web run dev\" \"npm --prefix gateway run dev\" \"npm --prefix bc run dev\" \"npm --prefix clinicbuddy-sim run dev\" \"npm --prefix adapter run dev\"",
+    "dev:core": "concurrently -n ctl,us,web,gw,bc -c white,blue,greenBright,magenta,yellow \"npm --prefix control run dev\" \"npm --prefix server run dev:us\" \"npm --prefix web run dev\" \"npm --prefix gateway run dev\" \"npm --prefix bc run dev\"",
     "dev:clinicbuddy": "concurrently -n cb,adp -c red,gray \"npm --prefix clinicbuddy-sim run dev\" \"npm --prefix adapter run dev\""
   },
   "devDependencies": {

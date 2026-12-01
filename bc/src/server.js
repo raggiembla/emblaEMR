@@ -709,7 +709,8 @@ const DELIVERY_TO = ['To clinician', 'To local production', 'Send to patient', '
 app.get('/purchasing/request/context', route((req) => {
   const job = getJob(String(req.query.job ?? ''));
   const customer = db.prepare('SELECT name FROM customers WHERE no = ?').get(job.customer_no);
-  return { job: { ...jobJson(job), customerName: customer?.name ?? null }, deliveryTo: DELIVERY_TO };
+  return { job: { ...jobJson(job), customerName: customer?.name ?? null }, deliveryTo: DELIVERY_TO,
+    resources: db.prepare('SELECT no, name FROM resources ORDER BY no').all() };
 }));
 
 // Item search: BC items (with stock at the job's location) and catalog items from Profisee not yet in BC.
