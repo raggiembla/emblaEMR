@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Purchase Request · Business Central</title>
+  <!--
+    UC-07 Purchase request in BC (1.12.2026). Jakob's Purchase Module screen ("Add products" / "Send Order"), built only
+    from what a standard BC page has: a card page with FastTabs (General, Delivery), a list part to search items and
+    catalog (nonstock) items, a basket part, an action bar, and a list part of the job's request lines with their status.
+    The EMR opens it with ?job=<BC job no.>&resource=<the CPO>. No Purchase Module web app in between.
+  -->
+  <style>
+    :root { --bg: #f3f2f1; --surface: #ffffff; --ink: #201f1e; --muted: #605e5c; --line: #e1dfdd; --accent: #00716f; --nav: #002050; --good: #107c10; --bad: #a4262c; --warn: #8a6d00; --hover: #f3f9f9; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #11161d; --surface: #1a2129; --ink: #e6ebf0; --muted: #9daab8; --line: #2c3742; --accent: #5cc0c9; --nav: #0b1a33; --good: #5cc28d; --bad: #f08a66; --warn: #e3c35a; --hover: #20303a; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+    .appbar { background: var(--nav); color: #fff; padding: 8px 16px; display: flex; gap: 12px; align-items: center; font-size: 14px; }
+    .appbar b { font-weight: 600; } .appbar span { opacity: .75; }
+    main { max-width: 1200px; margin: 0 auto; padding: 12px 16px 40px; }
+    .crumbs { color: var(--muted); font-size: 12px; margin: 4px 0 2px; }
+    h1 { font-size: 22px; font-weight: 600; margin: 0 0 8px; }
+    .actions { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 6px; margin-bottom: 10px; }
+    .actions button, button.act { background: none; color: var(--ink); border: 0; padding: 6px 10px; border-radius: 4px; font: inherit; cursor: pointer; }
+    .actions button:hover, button.act:hover { background: var(--hover); }
+    .actions button.primary { background: var(--accent); color: #fff; font-weight: 600; }
+    .actions button:disabled { opacity: .45; cursor: default; }
+    details.fasttab { background: var(--surface); border: 1px solid var(--line); border-radius: 4px; margin: 10px 0; }
+    details.fasttab > summary { padding: 10px 14px; font-weight: 600; cursor: pointer; list-style: none; display: flex; justify-content: space-between; }
+    details.fasttab > summary::after { content: '⌄'; color: var(--muted); }
+    details.fasttab[open] > summary { border-bottom: 1px solid var(--line); }
+    .ft-body { padding: 10px 14px 14px; }
+    .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 6px 32px; }
+    .field { display: grid; grid-template-columns: 150px 1fr; gap: 8px; align-items: center; min-height: 30px; border-bottom: 1px dotted var(--line); }
+    .field > span:first-child { color: var(--muted); }
+    .field .ro { font-weight: 600; }
+    input, select { font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 2px; background: var(--surface); color: var(--ink); width: 100%; }
+    input[type=checkbox] { width: auto; }
+    .search { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; } .search input, .search select { width: auto; min-width: 180px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    tr:hover td { background: var(--hover); }
+    .tablewrap { overflow-x: auto; }
+    .pill { display: inline-block; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid currentColor; white-space: nowrap; }
+    .s-Requested, .s-ToBeOrdered { color: var(--muted); } .s-Ordered { color: var(--accent); } .s-Received { color: var(--good); }
+    .s-OnHold { color: var(--warn); } .s-Canceled { color: var(--bad); } .nobc { color: var(--warn); font-size: 12px; }
+    .muted { color: var(--muted); } .small { font-size: 12px; } .err { color: var(--bad); } .ok { color: var(--good); }
+    .qty { width: 64px; text-align: right; }
+    .msg { margin: 6px 0; min-height: 1.4em; }
+    .hint { color: var(--muted); font-size: 12px; margin: 0 0 8px; }
+  </style>
+</head>
+<body>
+  <div class="appbar"><b>Dynamics 365 Business Central</b><span>(simulated) · Embla Clinics</span></div>
+  <main>
+    <div class="crumbs">Jobs › <span id="crumbJob">…</span> › Purchase Request</div>
+    <h1>Purchase Request <span class="muted" id="titleJob"></span></h1>
+    <div class="actions">
+      <button class="primary" id="send" disabled>✔ Send Order</button>
+      <button id="clear">Clear basket</button>
+      <button id="reload">↻ Refresh</button>
+    </div>
+    <div class="msg" id="msg"></div>
+
+    <details class="fasttab" open>
+      <summary>General</summary>
+      <div class="ft-body fields" id="general"><span class="muted">Loading…</span></div>
+    </details>
+
+    <details class="fasttab" open>
+      <summary>Add products</summary>
+      <div class="ft-body">
+        <p class="hint">Search BC items and the catalog (nonstock items from Profisee's vendor price lists). An item not yet in BC is
+          created from the catalog when you send.</p>
+        <div class="search">
+          <input id="q" type="search" placeholder="Item no., description, vendor item no. or HCPCS">
+          <select id="vendor"><option value="">All vendors</option></select>
+        </div>
+        <div class="tablewrap"><table>
+          <thead><tr><th>No.</th><th>Description</th><th>Vendor</th><th>HCPCS</th><th class="num">Unit cost</th><th class="num">In stock here</th><th></th></tr></thead>
+          <tbody id="results"></tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <details class="fasttab" open>
+      <summary>Basket <span class="muted" id="basketCount"></span></summary>
+      <div class="ft-body tablewrap"><table>
+        <thead><tr><th>No.</th><th>Description</th><th>Vendor</th><th class="num">Qty</th><th class="num">Unit cost</th><th class="num">Amount</th><th></th></tr></thead>
+        <tbody id="basket"></tbody>
+      </table></div>
+    </details>
+
+    <details class="fasttab" open>
+      <summary>Delivery</summary>
+      <div class="ft-body fields">
+        <label class="field"><span>Delivery</span><select id="deliveryTo"></select></label>
+        <label class="field"><span>Delivery instructions</span><input id="deliveryNote" maxlength="100" placeholder="Free text for the vendor or the clinic"></label>
+        <label class="field"><span>Requested delivery date</span><input id="requestedDate" type="date"></label>
+        <label class="field"><span>Acute</span><span><input id="acute" type="checkbox"> <span class="small muted">Order now, skip the requisition worksheet</span></span></label>
+        <label class="field"><span>Order placed on website</span><span><input id="website" type="checkbox"> <span class="small muted">Already ordered on the vendor's website: BC makes the PO but does not send it</span></span></label>
+      </div>
+    </details>
+
+    <details class="fasttab" open>
+      <summary>Purchase requests for this job</summary>
+      <div class="ft-body tablewrap"><table>
+        <thead><tr><th>Request</th><th>Item</th><th class="num">Qty</th><th>Status</th><th>PO</th><th>Requested</th><th>Promised</th><th>By</th><th></th></tr></thead>
+        <tbody id="lines"></tbody>
+      </table></div>
+    </details>
+  </main>
+  <script type="module">
+    const BASE = location.pathname.startsWith('/bc') ? '/bc' : '';
+    const api = (url, opts) => fetch(BASE + url, opts).then(async (r) => ({ ok: r.ok, ...(await r.json()) }));
+    const getJson = (url) => fetch(BASE + url).then((r) => r.json());
+    const post = (url, body) => api(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) });
+    const $ = (id) => document.getElementById(id);
+    const el = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text ?? '', className: cls ?? '' });
+    const money = (n) => (n ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const params = new URLSearchParams(location.search);
+    const jobNo = params.get('job') ?? '';
+    const resourceNo = params.get('resource') ?? '';
+    const basket = new Map(); // key → { row, qty }
+    let ctx = null;
+
+    const say = (text, ok) => { $('msg').className = `msg ${ok ? 'ok' : 'err'}`; $('msg').textContent = text; };
+    const pill = (status) => el('span', status, `pill s-${status.replace(/\s/g, '')}`);
+    const field = (label, value) => {
+      const d = el('div', '', 'field');
+      d.append(el('span', label), el('span', value ?? '–', 'ro'));
+      return d;
+    };
+
+    async function loadContext() {
+      if (!jobNo) { say('Open this page from the EMR: it needs ?job=<BC job no.>'); return; }
+      const r = await api(`/purchasing/request/context?job=${encodeURIComponent(jobNo)}`);
+      if (!r.ok) { say(r.error); return; }
+      ctx = r;
+      const j = r.job;
+      $('crumbJob').textContent = j.no; $('titleJob').textContent = `· ${j.no}`;
+      $('general').replaceChildren(
+        field('Job No.', j.no), field('Description', j.description), field('Customer (payer)', `${j.customerNo} · ${j.customerName ?? ''}`),
+        field('Location', j.locationCode ?? 'MAIN'), field('Requested by (resource)', resourceNo || '–'),
+        field('EMR case', j.emrCaseNo ? `${j.sourceType ?? ''} ${j.emrCaseNo}` : '–'), field('EMR patient ID', j.emrPatientId),
+        field('Job status', j.status),
+      );
+      $('deliveryTo').replaceChildren(el('option', ''), ...r.deliveryTo.map((d) => el('option', d)));
+      if (j.status !== 'Open') say(`Job ${j.no} is ${j.status}: no new requests can be sent for it.`);
+      await search();
+      await loadLines();
+    }
+
+    let searchTimer;
+    async function search() {
+      if (!ctx) return;
+      const q = encodeURIComponent($('q').value.trim());
+      const r = await getJson(`/purchasing/request/search?q=${q}&vendor=${encodeURIComponent($('vendor').value)}&location=${encodeURIComponent(ctx.job.locationCode ?? 'MAIN')}`);
+      if ($('vendor').options.length === 1) $('vendor').append(...r.vendors.map((v) => el('option', v)));
+      const rows = r.rows.slice(0, 50).map((x) => {
+        const tr = document.createElement('tr');
+        const no = el('td', x.no ?? x.vendorItemNo);
+        if (!x.inBc) no.append(el('div', 'Not in BC · catalog', 'nobc'));
+        const add = el('button', '+ Add', 'act');
+        add.onclick = () => {
+          const key = x.no ?? x.entryNo;
+          const cur = basket.get(key);
+          basket.set(key, { row: x, qty: (cur?.qty ?? 0) + 1 });
+          renderBasket();
+        };
+        const actions = el('td');
+        actions.append(add);
+        tr.append(no, el('td', x.description), el('td', x.vendor), el('td', x.hcpcs ?? ''), el('td', money(x.unitCost), 'num'),
+          el('td', x.inBc ? String(x.stock) : '–', `num ${x.inBc && x.stock <= 0 ? 'err' : ''}`), actions);
+        return tr;
+      });
+      $('results').replaceChildren(...(rows.length ? rows : [Object.assign(el('tr'), { innerHTML: '<td colspan="7" class="muted">No items match</td>' })]));
+    }
+
+    function renderBasket() {
+      const rows = [...basket.entries()].map(([key, b]) => {
+        const tr = document.createElement('tr');
+        const qty = Object.assign(el('input', '', 'qty'), { type: 'number', min: 1, step: 1, value: b.qty });
+        qty.oninput = () => { b.qty = Number(qty.value); amount.textContent = money(b.qty * b.row.unitCost); };
+        const q = el('td', '', 'num'); q.append(qty);
+        const amount = el('td', money(b.qty * b.row.unitCost), 'num');
+        const rm = el('button', '✕', 'act'); rm.title = 'Remove';
+        rm.onclick = () => { basket.delete(key); renderBasket(); };
+        const a = el('td'); a.append(rm);
+        tr.append(el('td', b.row.no ?? `${b.row.vendorItemNo} (new)`), el('td', b.row.description), el('td', b.row.vendor), q,
+          el('td', money(b.row.unitCost), 'num'), amount, a);
+        return tr;
+      });
+      $('basket').replaceChildren(...(rows.length ? rows : [Object.assign(el('tr'), { innerHTML: '<td colspan="7" class="muted">There is nothing in the basket</td>' })]));
+      $('basketCount').textContent = basket.size ? `(${basket.size})` : '';
+      $('send').disabled = !basket.size || ctx?.job.status !== 'Open';
+    }
+
+    async function loadLines() {
+      if (!ctx) return;
+      const lines = await getJson(`/purchasing/requestLines?job=${encodeURIComponent(jobNo)}`);
+      const rows = lines.map((l) => {
+        const tr = document.createElement('tr');
+        const st = el('td'); st.append(pill(l.status));
+        if (l.reason) st.append(el('div', l.reason, 'small muted'));
+        if (l.poNo && l.sentToVendor === false) st.append(el('div', 'Ordered on website: PO not sent', 'small muted'));
+        const a = el('td');
+        if (['Requested', 'On Hold', 'To Be Ordered'].includes(l.status)) {
+          const c = el('button', 'Cancel', 'act');
+          c.onclick = async () => { const r = await post(`/purchasing/requestLines/${l.id}/cancel`); say(r.ok ? `Line canceled: ${l.itemNo}` : r.error, r.ok); loadLines(); };
+          a.append(c);
+        }
+        tr.append(el('td', `${l.requestNo}${l.acute ? ' · acute' : ''}`), el('td', `${l.itemNo} · ${l.description ?? ''}`), el('td', String(l.quantity), 'num'),
+          st, el('td', l.poNo ?? ''), el('td', l.requestedDate ?? ''), el('td', l.promisedDate ?? ''), el('td', l.resourceNo ?? ''), a);
+        return tr;
+      });
+      $('lines').replaceChildren(...(rows.length ? rows : [Object.assign(el('tr'), { innerHTML: '<td colspan="9" class="muted">No purchase requests for this job yet</td>' })]));
+    }
+
+    $('q').oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(search, 200); };
+    $('vendor').onchange = search;
+    $('clear').onclick = () => { basket.clear(); renderBasket(); };
+    $('reload').onclick = () => { search(); loadLines(); };
+    $('send').onclick = async () => {
+      $('send').disabled = true;
+      const r = await post('/purchasing/requests', {
+        jobNo, resourceNo: resourceNo || null, deliveryTo: $('deliveryTo').value || null, deliveryNote: $('deliveryNote').value.trim() || null,
+        requestedDate: $('requestedDate').value || null, acute: $('acute').checked, orderedOnWebsite: $('website').checked,
+        lines: [...basket.values()].map((b) => (b.row.inBc ? { itemNo: b.row.no, quantity: b.qty } : { catalogEntryNo: b.row.entryNo, quantity: b.qty })),
+      });
+      if (!r.ok) { say(r.error); renderBasket(); return; }
+      const counts = r.lines.reduce((m, l) => ({ ...m, [l.status]: (m[l.status] ?? 0) + 1 }), {});
+      say(`${r.requestNo} sent: ${Object.entries(counts).map(([s, n]) => `${n} ${s}`).join(', ')}`, true);
+      basket.clear(); renderBasket();
+      for (const id of ['deliveryNote', 'requestedDate']) $(id).value = '';
+      $('acute').checked = false; $('website').checked = false; $('deliveryTo').value = '';
+      search(); loadLines();
+    };
+
+    $('q').value = params.get('q') ?? '';
+    renderBasket();
+    loadContext();
+    setInterval(loadLines, 5000);
+  </script>
+</body>
+</html>

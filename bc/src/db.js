@@ -51,6 +51,18 @@ const EMBLAEMR_MAPPING = [
   ['EMBLAEMR', 'clinic', 'us-worcester', 'MAIN'],
 ];
 
+// Nonstock (catalog) items: what Profisee's vendor price lists offer beyond the BC item list. Made-up vendors and
+// prices; HCPCS codes are real. A CPO can request one; BC then creates the item from it.
+const CATALOG = [
+  // entry no., vendor item no., description, vendor, manufacturer, item category, order type, HCPCS, unit cost, tracking
+  ['NS-0001', 'NW-PK-2Y', 'Microprocessor knee, 2-year warranty kit', 'Northwind Prosthetics', 'Northwind Prosthetics', 'Prosthetic component', 'prosthesis', 'L5856', 16900, 'serial'],
+  ['NS-0002', 'NW-VAC-01', 'Vacuum suspension pump, elevated', 'Northwind Prosthetics', 'Northwind Prosthetics', 'Prosthetic component', 'prosthesis', 'L5781', 2150, 'serial'],
+  ['NS-0003', 'NW-SLV-03', 'Suspension sleeve, gel', 'Northwind Prosthetics', 'Northwind Prosthetics', 'Prosthetic component', 'prosthesis', 'L5685', 160, 'none'],
+  ['NS-0004', 'CO-KAFO-11', 'Knee-ankle-foot orthosis (KAFO), custom', 'Contoso Orthotics', 'Contoso Orthotics', 'Lower limb orthosis', 'orthosis', 'L2000', 1900, 'none'],
+  ['NS-0005', 'CO-WHO-04', 'Wrist-hand orthosis, prefabricated', 'Contoso Orthotics', 'Contoso Orthotics', 'Upper limb orthosis', 'orthosis', 'L3807', 95, 'none'],
+  ['NS-0006', 'CO-CRO-02', 'Cranial remolding orthosis', 'Contoso Orthotics', 'Contoso Orthotics', 'Cranial orthosis', 'orthosis', 'L0112', 1450, 'none'],
+];
+
 export function openDb() {
   const db = new DatabaseSync(DB_PATH);
   db.exec('PRAGMA journal_mode = WAL');
@@ -138,6 +150,41 @@ export function openDb() {
   const poCols = db.prepare('PRAGMA table_info(purchase_orders)').all().map((c) => c.name);
   if (!poCols.includes('unit_cost')) db.exec('ALTER TABLE purchase_orders ADD COLUMN unit_cost REAL');
   if (!poCols.includes('job_no')) db.exec('ALTER TABLE purchase_orders ADD COLUMN job_no TEXT');
+
+  // UC-07 Purchase request in BC (1.12.2026, from Jakob's Confluence pages "Purchase request" and "API's in relation to
+  // EMR"). The CPO's purchase request is a BC page, opened from the EMR with the job no.; no Purchase Module in between.
+  //  - catalog_items: BC's standard Nonstock (Catalog) Items, fed from Profisee's vendor price lists. Requesting one
+  //    creates the BC item from it (standard "Create Item" on a nonstock item).
+  //  - purchase_requests / _lines: the request header (delivery instructions, acute, ordered on website) and its lines,
+  //    with Jakob's statuses: Requested, On Hold, To Be Ordered, Ordered, Received, Canceled.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS catalog_items (
+      entry_no TEXT PRIMARY KEY, vendor_item_no TEXT NOT NULL, description TEXT NOT NULL, vendor TEXT NOT NULL,
+      manufacturer TEXT, item_category TEXT NOT NULL, order_type TEXT NOT NULL, hcpcs TEXT, unit_cost REAL NOT NULL,
+      tracking TEXT NOT NULL DEFAULT 'none', item_no TEXT
+    );
+    CREATE TABLE IF NOT EXISTS purchase_requests (
+      no TEXT PRIMARY KEY, job_no TEXT NOT NULL REFERENCES jobs(no), resource_no TEXT, patient_id TEXT, location TEXT NOT NULL,
+      delivery_to TEXT, delivery_note TEXT, requested_date TEXT, acute INTEGER NOT NULL DEFAULT 0,
+      ordered_on_website INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS purchase_request_lines (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, request_no TEXT NOT NULL REFERENCES purchase_requests(no),
+      item_no TEXT NOT NULL, qty INTEGER NOT NULL, unit_cost REAL NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('Requested', 'On Hold', 'To Be Ordered', 'Ordered', 'Received', 'Canceled')),
+      reason TEXT, po_no TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+    );
+  `);
+  const poCols2 = db.prepare('PRAGMA table_info(purchase_orders)').all().map((c) => c.name);
+  if (!poCols2.includes('promised_date')) db.exec('ALTER TABLE purchase_orders ADD COLUMN promised_date TEXT');
+  if (!poCols2.includes('requested_date')) db.exec('ALTER TABLE purchase_orders ADD COLUMN requested_date TEXT');
+  // 1 = sent to the vendor (EDI/mail), 0 = not sent because the CPO already ordered on the vendor's website.
+  if (!itemCols.includes('vendor_item_no')) db.exec('ALTER TABLE items ADD COLUMN vendor_item_no TEXT');
+  if (!poCols2.includes('sent_to_vendor')) db.exec('ALTER TABLE purchase_orders ADD COLUMN sent_to_vendor INTEGER NOT NULL DEFAULT 1');
+  if (!db.prepare('SELECT COUNT(*) AS n FROM catalog_items').get().n) {
+    const c = db.prepare('INSERT INTO catalog_items VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)');
+    for (const row of CATALOG) c.run(...row);
+  }
 
   if (!db.prepare('SELECT COUNT(*) AS n FROM mapping_setup').get().n) {
     const m = db.prepare('INSERT INTO mapping_setup VALUES (?, ?, ?, ?, ?)');

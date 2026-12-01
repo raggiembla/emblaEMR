@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Link, NavLink, Route, Routes, useParams } from 'react-router';
 import { useApi } from '../api';
 import { BC_URL } from '../bc';
+import { BcPurchaseStatuses, OrderInBcButton } from '../BcPurchases';
 import { Card, Status, Tags } from '../components';
 import { date, money } from '../format';
 import PatientOrders from './PatientOrders';
@@ -132,6 +133,12 @@ export default function PatientChart() {
                     <div style={{ width: `${rx.progress}%` }} /><span>{rx.progress}%</span>
                   </div>
                   {rx.deliveryAt && !rx.deliveredAt && <div className="pc-projected">Projected Delivery: {rx.deliveryAt.slice(0, 10)}</div>}
+                  {rx.bc.jobNo && (
+                    <div className="pc-order-bc">
+                      {!rx.deliveredAt && <OrderInBcButton jobNo={rx.bc.jobNo} />}
+                      <BcPurchaseStatuses jobNo={rx.bc.jobNo} compact />
+                    </div>
+                  )}
                 </div>
               ))}
             </section>

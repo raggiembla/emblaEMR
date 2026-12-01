@@ -434,6 +434,8 @@ const poJson = (p) => ({
   no: p.no, itemNo: p.item_no, description: p.description, location: p.location, quantity: p.qty, vendor: p.vendor,
   status: p.status, source: p.source, unitPrice: p.unit_price, amount: round(p.qty * (p.unit_price ?? 0)),
   createdAt: p.created_at, receivedAt: p.received_at,
+  jobNo: p.job_no ?? null, requestedDate: p.requested_date ?? null, promisedDate: p.promised_date ?? null,
+  sentToVendor: p.sent_to_vendor !== 0,
 });
 
 /** Items whose stock plus what is already on order is at or below the reorder point. */
@@ -456,15 +458,15 @@ function suggestions() {
     });
 }
 
-function createPo(itemNo, quantity, location, source, { unitCost = null, jobNo = null } = {}) {
+function createPo(itemNo, quantity, location, source, { unitCost = null, jobNo = null, requestedDate = null, sentToVendor = true } = {}) {
   const item = db.prepare('SELECT * FROM items WHERE no = ?').get(itemNo ?? '');
   if (!item) throw new HttpError(400, `Item ${itemNo} does not exist`);
   if (!Number.isInteger(quantity) || quantity < 1) throw new HttpError(400, 'quantity must be a positive integer');
   const no = nextNo('purchase_orders', 'PO-');
   db.prepare(
-    `INSERT INTO purchase_orders (no, item_no, location, qty, vendor, status, source, created_at, unit_cost, job_no)
-     VALUES (?, ?, ?, ?, ?, 'Open', ?, ?, ?, ?)`,
-  ).run(no, item.no, location, quantity, vendorFor(item), source, now(), unitCost, jobNo);
+    `INSERT INTO purchase_orders (no, item_no, location, qty, vendor, status, source, created_at, unit_cost, job_no, requested_date, sent_to_vendor)
+     VALUES (?, ?, ?, ?, ?, 'Open', ?, ?, ?, ?, ?, ?)`,
+  ).run(no, item.no, location, quantity, vendorFor(item), source, now(), unitCost, jobNo, requestedDate, sentToVendor ? 1 : 0);
   return no;
 }
 
@@ -616,6 +618,218 @@ app.put('/purchasing/items/:no/planning', route((req) => {
   }
   db.prepare('UPDATE items SET reorder_point = ?, reorder_qty = ? WHERE no = ?').run(reorderPoint, reorderQty, req.params.no);
   return { itemNo: req.params.no, reorderPoint, reorderQty };
+}));
+
+// ---- UC-07 Purchase request in BC (1.12.2026) ----
+// Jakob's "Purchase request" page, done as BC pages instead of a Purchase Module web app. The EMR opens the BC page
+// /purchase-request.html?job=<BC job no.> (standard BC: a deep link to a page with a filter). The CPO searches BC items
+// and catalog (nonstock) items from Profisee, fills the basket and the delivery fields, and sends. BC decides the path:
+//   rule broken (e.g. qty over the clinic limit)  → On Hold, Procurement releases or cancels
+//   Acute, or already ordered on the vendor's website → purchase order at once (Ordered); website = PO not sent
+//   otherwise                                       → requisition worksheet (To Be Ordered), Procurement carries it out
+// Vendor confirmation sets the promised date; receiving the PO makes the line Received. The EMR reads all of it through
+// GetPurchaseStatuses (the only purchasing API on Jakob's list). Page calls are under /purchasing (BC's own UI).
+
+const requestLineJson = (l) => ({
+  id: l.id, requestNo: l.request_no, jobNo: l.job_no, resourceNo: l.resource_no, patientId: l.patient_id, location: l.location,
+  itemNo: l.item_no, description: l.description, vendor: l.vendor, vendorItemNo: l.vendor_item_no ?? null,
+  quantity: l.qty, unitCost: l.unit_cost, lineAmount: round(l.qty * l.unit_cost),
+  status: l.po_status === 'Received' ? 'Received' : l.status, reason: l.reason, poNo: l.po_no,
+  deliveryTo: l.delivery_to, deliveryNote: l.delivery_note, requestedDate: l.requested_date,
+  acute: !!l.acute, orderedOnWebsite: !!l.ordered_on_website, sentToVendor: l.po_no ? l.sent_to_vendor !== 0 : null,
+  promisedDate: l.promised_date ?? null, receivedAt: l.received_at ?? null, orderDate: l.po_created_at ?? null,
+  createdAt: l.created_at, updatedAt: l.updated_at,
+});
+
+const REQUEST_LINES_SQL = `
+  SELECT l.*, r.job_no, r.resource_no, r.patient_id, r.location, r.delivery_to, r.delivery_note, r.requested_date, r.acute,
+         r.ordered_on_website, i.description, i.vendor_item_no, i.order_type,
+         p.status AS po_status, p.promised_date, p.received_at, p.sent_to_vendor, p.created_at AS po_created_at
+  FROM purchase_request_lines l JOIN purchase_requests r ON r.no = l.request_no
+  LEFT JOIN items i ON i.no = l.item_no LEFT JOIN purchase_orders p ON p.no = l.po_no`;
+
+const requestLines = (where = '', ...args) =>
+  db.prepare(`${REQUEST_LINES_SQL} ${where} ORDER BY l.id DESC`).all(...args)
+    .map((l) => requestLineJson({ ...l, vendor: vendorFor(l) }));
+
+const requestLine = (id) => {
+  const l = db.prepare(`${REQUEST_LINES_SQL} WHERE l.id = ?`).get(id);
+  if (!l) throw new HttpError(404, `Purchase request line ${id} does not exist`);
+  return l;
+};
+
+/** BC's "Create Item" on a nonstock item: the catalog item becomes a BC item (once). Not stocked, so never suggested. */
+function itemFromCatalog(entryNo) {
+  const c = db.prepare('SELECT * FROM catalog_items WHERE entry_no = ?').get(entryNo ?? '');
+  if (!c) throw new HttpError(400, `Catalog item ${entryNo} does not exist`);
+  if (c.item_no) return c.item_no;
+  const no = `NSI-${c.entry_no.slice(3)}`;
+  db.prepare(
+    `INSERT INTO items (no, description, item_category, order_type, hcpcs, unit_price, tracking, reorder_point, reorder_qty, vendor_item_no)
+     VALUES (?, ?, ?, ?, ?, ?, ?, -1, 1, ?)`,
+  ).run(no, c.description, c.item_category, c.order_type, c.hcpcs, round(c.unit_cost / 0.55), c.tracking, c.vendor_item_no);
+  db.prepare("INSERT OR IGNORE INTO item_stock VALUES (?, 'MAIN', 0)").run(no);
+  db.prepare('UPDATE catalog_items SET item_no = ? WHERE entry_no = ?').run(no, c.entry_no);
+  return no;
+}
+
+/** Ordered at once (acute, or already ordered on the website) or to the requisition worksheet. */
+function routeLine(lineId, request) {
+  const line = db.prepare('SELECT * FROM purchase_request_lines WHERE id = ?').get(lineId);
+  if (request.acute || request.ordered_on_website) {
+    const poNo = createPo(line.item_no, line.qty, request.location, `Purchase request ${request.no}`,
+      { unitCost: line.unit_cost, jobNo: request.job_no, requestedDate: request.requested_date, sentToVendor: !request.ordered_on_website });
+    db.prepare("UPDATE purchase_request_lines SET status = 'Ordered', po_no = ?, reason = NULL, updated_at = ? WHERE id = ?").run(poNo, now(), lineId);
+  } else {
+    db.prepare("UPDATE purchase_request_lines SET status = 'To Be Ordered', reason = NULL, updated_at = ? WHERE id = ?").run(now(), lineId);
+  }
+}
+
+const DELIVERY_TO = ['To clinician', 'To local production', 'Send to patient', 'Picked up', 'Appointment for testing/delivering'];
+
+// The page header: the job the EMR opened the page for.
+app.get('/purchasing/request/context', route((req) => {
+  const job = getJob(String(req.query.job ?? ''));
+  const customer = db.prepare('SELECT name FROM customers WHERE no = ?').get(job.customer_no);
+  return { job: { ...jobJson(job), customerName: customer?.name ?? null }, deliveryTo: DELIVERY_TO };
+}));
+
+// Item search: BC items (with stock at the job's location) and catalog items from Profisee not yet in BC.
+app.get('/purchasing/request/search', route((req) => {
+  const q = String(req.query.q ?? '').trim().toLowerCase();
+  const vendor = String(req.query.vendor ?? '');
+  const location = String(req.query.location ?? 'MAIN');
+  const match = (r) => (!q || [r.no, r.description, r.vendorItemNo, r.hcpcs].some((v) => String(v ?? '').toLowerCase().includes(q)))
+    && (!vendor || r.vendor === vendor);
+  const items = db.prepare('SELECT * FROM items ORDER BY no').all().map((i) => ({
+    kind: 'item', no: i.no, entryNo: null, description: i.description, vendor: vendorFor(i), vendorItemNo: i.vendor_item_no ?? null,
+    hcpcs: i.hcpcs, unitCost: unitCostOf(i), inBc: true, tracking: i.tracking,
+    stock: db.prepare('SELECT qty FROM item_stock WHERE item_no = ? AND location = ?').get(i.no, location)?.qty ?? 0,
+  }));
+  const catalog = db.prepare('SELECT * FROM catalog_items WHERE item_no IS NULL ORDER BY entry_no').all().map((c) => ({
+    kind: 'catalog', no: null, entryNo: c.entry_no, description: c.description, vendor: c.vendor, vendorItemNo: c.vendor_item_no,
+    hcpcs: c.hcpcs, unitCost: c.unit_cost, inBc: false, tracking: c.tracking, stock: null,
+  }));
+  return { vendors: Object.values(VENDORS).map((v) => v.name), rows: [...items, ...catalog].filter(match) };
+}));
+
+// Send: one request with its lines. BC checks each line and routes it.
+app.post('/purchasing/requests', route((req) => {
+  const b = req.body ?? {};
+  const job = openJob(String(b.jobNo ?? ''));
+  if (!Array.isArray(b.lines) || !b.lines.length) throw new HttpError(400, 'The basket is empty');
+  if (b.deliveryTo && !DELIVERY_TO.includes(b.deliveryTo)) throw new HttpError(400, `Delivery must be one of: ${DELIVERY_TO.join(', ')}`);
+  if (b.requestedDate && !/^\d{4}-\d{2}-\d{2}$/.test(b.requestedDate)) throw new HttpError(400, 'Requested delivery date must be YYYY-MM-DD');
+  return transaction(() => {
+    const ts = now();
+    const no = nextNo('purchase_requests', 'PR-');
+    const request = {
+      no, job_no: job.no, resource_no: b.resourceNo ? String(b.resourceNo).slice(0, 20) : null, patient_id: job.emr_patient_id ?? null,
+      location: job.clinic_code ?? 'MAIN', delivery_to: b.deliveryTo ?? null, delivery_note: b.deliveryNote ? String(b.deliveryNote).slice(0, 100) : null,
+      requested_date: b.requestedDate ?? null, acute: b.acute ? 1 : 0, ordered_on_website: b.orderedOnWebsite ? 1 : 0,
+    };
+    db.prepare(
+      `INSERT INTO purchase_requests (no, job_no, resource_no, patient_id, location, delivery_to, delivery_note, requested_date, acute, ordered_on_website, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(no, request.job_no, request.resource_no, request.patient_id, request.location, request.delivery_to, request.delivery_note,
+      request.requested_date, request.acute, request.ordered_on_website, ts);
+    for (const line of b.lines) {
+      const itemNo = line.catalogEntryNo ? itemFromCatalog(line.catalogEntryNo) : line.itemNo;
+      const item = db.prepare('SELECT * FROM items WHERE no = ?').get(itemNo ?? '');
+      if (!item) throw new HttpError(400, `Item ${itemNo} does not exist`);
+      const qty = Number(line.quantity);
+      if (!Number.isInteger(qty) || qty < 1) throw new HttpError(400, `Quantity for ${item.no} must be a whole number of 1 or more`);
+      // The cost is BC's agreed purchase cost; the CPO does not set prices.
+      const problem = lineProblem({ itemNo: item.no, quantity: qty, unitCost: unitCostOf(item) });
+      const r = db.prepare(
+        `INSERT INTO purchase_request_lines (request_no, item_no, qty, unit_cost, status, reason, created_at, updated_at)
+         VALUES (?, ?, ?, ?, 'Requested', ?, ?, ?)`,
+      ).run(no, item.no, Number.isFinite(qty) ? qty : 0, unitCostOf(item), problem, ts, ts);
+      if (problem) db.prepare("UPDATE purchase_request_lines SET status = 'On Hold' WHERE id = ?").run(r.lastInsertRowid);
+      else routeLine(r.lastInsertRowid, request);
+    }
+    return { requestNo: no, lines: requestLines('WHERE l.request_no = ?', no) };
+  });
+}));
+
+// The lines for a job (the CPO's page) or all of them (Procurement's page).
+app.get('/purchasing/requestLines', route((req) =>
+  (req.query.job ? requestLines('WHERE r.job_no = ?', String(req.query.job)) : requestLines()).slice(0, 300)));
+
+// Procurement: release a line on hold (it is routed as if it had passed), or cancel a line not yet ordered.
+app.post('/purchasing/requestLines/:id/release', route((req) => {
+  const l = requestLine(req.params.id);
+  if (l.status !== 'On Hold') throw new HttpError(409, `Line is ${l.status}; only lines on hold can be released`);
+  const request = db.prepare('SELECT * FROM purchase_requests WHERE no = ?').get(l.request_no);
+  transaction(() => routeLine(l.id, request));
+  return requestLineJson({ ...requestLine(l.id), vendor: vendorFor(l) });
+}));
+
+app.post('/purchasing/requestLines/:id/cancel', route((req) => {
+  const l = requestLine(req.params.id);
+  if (!['Requested', 'On Hold', 'To Be Ordered'].includes(l.status)) throw new HttpError(409, `Line is ${l.status}; it can no longer be canceled`);
+  db.prepare("UPDATE purchase_request_lines SET status = 'Canceled', updated_at = ? WHERE id = ?").run(now(), l.id);
+  return requestLineJson({ ...requestLine(l.id), vendor: vendorFor(l) });
+}));
+
+// Requisition worksheet, "Carry Out Action Message": one purchase order per line To Be Ordered.
+app.post('/purchasing/worksheet/carryOut', route(() => transaction(() => {
+  const lines = db.prepare(
+    `SELECT l.*, r.location, r.job_no, r.requested_date FROM purchase_request_lines l JOIN purchase_requests r ON r.no = l.request_no
+     WHERE l.status = 'To Be Ordered' ORDER BY l.id`,
+  ).all();
+  return lines.map((l) => {
+    const poNo = createPo(l.item_no, l.qty, l.location, `Purchase request ${l.request_no}`,
+      { unitCost: l.unit_cost, jobNo: l.job_no, requestedDate: l.requested_date });
+    db.prepare("UPDATE purchase_request_lines SET status = 'Ordered', po_no = ?, updated_at = ? WHERE id = ?").run(poNo, now(), l.id);
+    return { lineId: l.id, poNo };
+  });
+})));
+
+// The vendor confirms a delivery date (order confirmation): the PO gets the promised receipt date.
+app.post('/purchasing/orders/:no/confirm', route((req) => {
+  const po = getPo(req.params.no);
+  if (!po) throw new HttpError(404, `Purchase order ${req.params.no} does not exist`);
+  if (po.status !== 'Open') throw new HttpError(409, `Purchase order ${po.no} is already ${po.status}`);
+  const date = String(req.body?.promisedDate ?? '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new HttpError(400, 'promisedDate must be YYYY-MM-DD');
+  db.prepare('UPDATE purchase_orders SET promised_date = ? WHERE no = ?').run(date, po.no);
+  return poJson(getPo(po.no));
+}));
+
+// GetPurchaseStatuses (integration API, through the gateway), with the field names from Jakob's page. Filters: jobNo,
+// patientId, resourceNo (at least one). UC-05 order item request lines are included too, "Pending Approval" as On Hold.
+app.get('/purchase/purchaseStatuses', route((req) => {
+  const { jobNo, patientId, resourceNo } = req.query;
+  if (!jobNo && !patientId && !resourceNo) throw new HttpError(400, 'Filter on jobNo, patientId or resourceNo');
+  const conds = []; const args = [];
+  if (jobNo) { conds.push('r.job_no = ?'); args.push(String(jobNo)); }
+  if (patientId) { conds.push('r.patient_id = ?'); args.push(String(patientId)); }
+  if (resourceNo) { conds.push('r.resource_no = ?'); args.push(String(resourceNo)); }
+  const fromRequests = requestLines(`WHERE ${conds.join(' AND ')}`, ...args).map((l) => ({
+    jobNo: l.jobNo, itemNo: l.itemNo, itemDescription: l.description, vendorItemNo: l.vendorItemNo, qty: l.quantity,
+    unitCost: l.unitCost, lineAmount: l.lineAmount, vendorNo: l.vendor, requestedDeliveryDate: l.requestedDate,
+    orderDate: l.orderDate ? l.orderDate.slice(0, 10) : null, expectedDeliveryDate: l.promisedDate ?? l.requestedDate,
+    promisedDeliveryDate: l.promisedDate, deliveryDate: l.receivedAt ? l.receivedAt.slice(0, 10) : null, status: l.status,
+    uom: 'PCS', patientID: l.patientId, resourceNo: l.resourceNo,
+    // Beyond Jakob's list: where the line is in BC and why it waits.
+    requestNo: l.requestNo, poNo: l.poNo, reason: l.reason, acute: l.acute, sentToVendor: l.sentToVendor,
+  }));
+  // UC-05 lines carry only a job no.
+  const fromUc05 = !jobNo || patientId || resourceNo ? [] : db.prepare(
+    `SELECT l.*, i.description, p.status AS po_status, p.created_at AS po_created_at, p.received_at, p.promised_date
+     FROM order_item_request_lines l LEFT JOIN items i ON i.no = l.item_no LEFT JOIN purchase_orders p ON p.no = l.po_no
+     WHERE l.job_no = ? ORDER BY l.id DESC`,
+  ).all(String(jobNo)).map((l) => ({
+    jobNo: l.job_no, itemNo: l.item_no, itemDescription: l.description, vendorItemNo: null, qty: l.qty, unitCost: l.unit_cost,
+    lineAmount: round(l.qty * l.unit_cost), vendorNo: l.description ? vendorFor(db.prepare('SELECT * FROM items WHERE no = ?').get(l.item_no)) : null,
+    requestedDeliveryDate: null, orderDate: l.po_created_at ? l.po_created_at.slice(0, 10) : null,
+    expectedDeliveryDate: l.promised_date ?? null, promisedDeliveryDate: l.promised_date ?? null,
+    deliveryDate: l.received_at ? l.received_at.slice(0, 10) : null,
+    status: l.po_status === 'Received' ? 'Received' : l.status === 'Pending Approval' ? 'On Hold' : l.status === 'Rejected' ? 'Canceled' : l.status,
+    uom: 'PCS', patientID: null, resourceNo: null, requestNo: l.request_id, poNo: l.po_no, reason: l.reason, acute: false, sentToVendor: null,
+  }));
+  return [...fromRequests, ...fromUc05];
 }));
 
 // ---- Admin (simulation only, not part of BC) ----

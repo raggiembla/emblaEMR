@@ -87,7 +87,14 @@
     </section>
 
     <section class="panel" id="tab-purchasing" hidden>
-    <h2>Order item requests from clinics</h2>
+    <h2>Purchase requests from CPOs (BC page)</h2>
+    <p class="note">UC-07: the CPO opens BC's <b>Purchase Request</b> page from the EMR with the job no. and sends a basket. Lines that
+      break a rule wait here <b>On Hold</b> (<b>Release</b> or <b>Cancel</b>). <b>Acute</b> lines and lines already ordered on the
+      vendor's website became purchase orders at once; the rest are <b>To Be Ordered</b> on the requisition worksheet until you carry
+      it out. The EMR reads every status through GetPurchaseStatuses.</p>
+    <div class="toolbar"><button id="carryOut">Requisition worksheet: Carry Out Action Message</button> <span id="prMsg"></span></div>
+    <div id="requestLines"></div>
+    <h2>Order item requests from clinics (UC-05, EMR API)</h2>
     <p class="note">Purchase orders the clinics create in their EMR (Nymbl or emblaEMR) arrive here through the API, line by line,
       with no purchasing web app in between. BC validates each line: valid lines become purchase orders at once; lines that break a
       rule (price over the agreed cost, quantity over the limit, unknown item) wait here. <b>Approve</b> creates the purchase
@@ -472,11 +479,69 @@
         { key: 'source', label: 'From', value: (p) => p.source },
         { key: 'status', label: 'Status', value: (p) => p.status, cls: (p) => (p.status === 'Open' ? 'Open' : 'Resolved') },
         { key: 'created', label: 'Created', value: (p) => p.createdAt, text: (p) => time(p.createdAt) },
+        { key: 'job', label: 'Job', value: (p) => p.jobNo ?? '' },
+        { key: 'promised', label: 'Promised', value: (p) => p.promisedDate ?? '', text: (p) => p.promisedDate ?? (p.sentToVendor ? '' : 'Not sent (website)') },
         { key: 'received', label: 'Received', value: (p) => p.receivedAt ?? '', text: (p) => time(p.receivedAt) },
-        { key: 'action', label: '', value: () => '', sortable: false, cell: (p) => (p.status !== 'Open' ? el('span') : poButton('Receive', async () => {
-          const r = await post(`/purchasing/orders/${p.no}/receive`);
-          return r.error ? r : { message: `${r.no} received: ${r.quantity} × ${r.itemNo} on stock` };
-        })) },
+        { key: 'action', label: '', value: () => '', sortable: false, cell: (p) => {
+          if (p.status !== 'Open') return el('span');
+          const span = el('span');
+          // Order confirmation from the vendor: a promised receipt date (here: requested date, or a week from today).
+          if (!p.promisedDate) {
+            span.append(poButton('Vendor confirms', async () => {
+              const promisedDate = p.requestedDate ?? new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
+              const r = await post(`/purchasing/orders/${p.no}/confirm`, { promisedDate });
+              return r.error ? r : { message: `${r.no}: vendor promised ${r.promisedDate}` };
+            }), ' ');
+          }
+          span.append(poButton('Receive', async () => {
+            const r = await post(`/purchasing/orders/${p.no}/receive`);
+            return r.error ? r : { message: `${r.no} received: ${r.quantity} × ${r.itemNo} on stock` };
+          }));
+          return span;
+        } },
+      ],
+    });
+
+    const prButton = (label, fn) => {
+      const b = el('button', label, 'small');
+      b.onclick = async () => {
+        b.disabled = true;
+        const r = await fn();
+        $('prMsg').className = r.error ? 'err' : 'ok';
+        $('prMsg').textContent = r.error ?? r.message;
+        load();
+      };
+      return b;
+    };
+    const requestLinesGrid = new Grid({
+      rowKey: (l) => l.id,
+      sort: { key: 'status', dir: 1 },
+      placeholder: 'Filter purchase requests…',
+      empty: 'No purchase requests yet',
+      columns: [
+        { key: 'status', label: 'Status', value: (l) => ['On Hold', 'To Be Ordered', 'Requested', 'Ordered', 'Received', 'Canceled'].indexOf(l.status),
+          text: (l) => l.status, cls: (l) => (l.status === 'On Hold' ? 'Open' : l.status === 'Canceled' ? 'err' : l.status === 'Received' ? 'Resolved' : '') },
+        { key: 'req', label: 'Request', value: (l) => l.requestNo, text: (l) => `${l.requestNo}${l.acute ? ' · ACUTE' : ''}${l.orderedOnWebsite ? ' · website' : ''}` },
+        { key: 'job', label: 'Job', value: (l) => l.jobNo },
+        { key: 'item', label: 'Item', value: (l) => l.itemNo, text: (l) => `${l.itemNo} · ${l.description ?? ''}` },
+        { key: 'qty', label: 'Qty', value: (l) => l.quantity, num: true },
+        { key: 'amount', label: 'Amount', value: (l) => l.lineAmount, text: (l) => money(l.lineAmount), num: true },
+        { key: 'delivery', label: 'Delivery', value: (l) => [l.deliveryTo, l.requestedDate, l.deliveryNote].filter(Boolean).join(' · ') },
+        { key: 'by', label: 'By', value: (l) => l.resourceNo ?? '' },
+        { key: 'reason', label: 'Why on hold', value: (l) => (l.status === 'On Hold' ? l.reason ?? '' : '') },
+        { key: 'po', label: 'PO', value: (l) => l.poNo ?? '' },
+        { key: 'action', label: '', value: () => '', sortable: false, cell: (l) => {
+          const span = el('span');
+          if (l.status === 'On Hold') span.append(prButton('Release', async () => {
+            const r = await post(`/purchasing/requestLines/${l.id}/release`);
+            return r.error ? r : { message: `${l.itemNo} released: ${r.status}${r.poNo ? ` (${r.poNo})` : ''}` };
+          }), ' ');
+          if (['Requested', 'On Hold', 'To Be Ordered'].includes(l.status)) span.append(prButton('Cancel', async () => {
+            const r = await post(`/purchasing/requestLines/${l.id}/cancel`);
+            return r.error ? r : { message: `${l.itemNo} canceled` };
+          }));
+          return span;
+        } },
       ],
     });
 
@@ -547,6 +612,13 @@
     $('exceptions').append(exceptions.el); $('mapping').append(mapping.el);
     $('suggestions').append(suggestionsGrid.el); $('orders').append(ordersGrid.el); $('apilog').append(apiLog.el);
     $('approvals').append(approvalsGrid.el);
+    $('requestLines').append(requestLinesGrid.el);
+    $('carryOut').onclick = async () => {
+      const r = await post('/purchasing/worksheet/carryOut');
+      $('prMsg').className = r.error ? 'err' : 'ok';
+      $('prMsg').textContent = r.error ?? (r.length ? `${r.length} purchase order(s) created: ${r.map((x) => x.poNo).join(', ')}` : 'Nothing To Be Ordered');
+      load();
+    };
 
     // API Log options: errors only, and hide reads (the EMRs fetch the item list every few minutes).
     let lastLog = [];
@@ -587,19 +659,24 @@
     }
 
     async function load() {
-      const [j, c, i, ex, map, sug, pos, log, apr] = await Promise.all([
+      const [j, c, i, ex, map, sug, pos, log, apr, prl] = await Promise.all([
         getJson('/job/jobs'), getJson('/cliniccommercial/customers'), getJson('/cliniccommercial/items'),
         getJson('/setup/integrationExceptions'), getJson('/setup/mappingSetup'),
         getJson('/purchasing/suggestions'), getJson('/purchasing/orders'), getJson('/admin/apiLog?limit=300'),
-        getJson('/purchasing/approvals'),
+        getJson('/purchasing/approvals'), getJson('/purchasing/requestLines'),
       ]);
       approvalsGrid.setRows(apr);
+      requestLinesGrid.setRows(prl);
+      const onHold = prl.filter((l) => l.status === 'On Hold').length;
+      const toOrder = prl.filter((l) => l.status === 'To Be Ordered').length;
+      $('carryOut').textContent = `Requisition worksheet: Carry Out Action Message (${toOrder} to be ordered)`;
+      $('carryOut').disabled = !toOrder;
       suggestionsGrid.setRows(sug);
       ordersGrid.setRows(pos);
       lastLog = log;
       showLog();
       const openPos = pos.filter((p) => p.status === 'Open').length;
-      const toApprove = apr.filter((l) => l.status === 'Pending Approval').length;
+      const toApprove = apr.filter((l) => l.status === 'Pending Approval').length + onHold;
       setCount('count-purchasing', toApprove ? `${toApprove} to approve` : sug.length ? `${sug.length} to order` : openPos ? `${openPos} open PO` : '0',
         toApprove > 0 || sug.length > 0);
       const recentErrors = log.filter((a) => a.status >= 400 && Date.now() - Date.parse(a.at) < 15 * 60 * 1000).length;

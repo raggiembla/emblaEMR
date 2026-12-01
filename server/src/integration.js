@@ -451,6 +451,17 @@ export function createIntegration(db) {
       return bc('GET', `/job/jobStatus?externalId=${encodeURIComponent(req.params.orderId)}`);
     }));
 
+    // GetPurchaseStatuses (UC-07): the purchase lines BC holds for one of this clinic's jobs, whether requested on BC's
+    // Purchase Request page or sent as a UC-05 order item request.
+    app.get('/api/integration/bc/purchaseStatuses', requirePermission('orders.read', 'integration.read'), route((req) => {
+      const jobNo = String(req.query.jobNo ?? '');
+      const link = db.prepare(
+        "SELECT 1 FROM bc_links l JOIN orders o ON o.id = l.local_id WHERE l.entity = 'order' AND l.bc_no = ? AND o.tenant_id = ?",
+      ).get(jobNo, req.user.tenantId);
+      if (!link) throw Object.assign(new Error('Job not found'), { status: 404 });
+      return bc('GET', `/purchase/purchaseStatuses?jobNo=${encodeURIComponent(jobNo)}`);
+    }));
+
     // The BC job behind one of this clinic's orders.
     app.get('/api/integration/bc/jobs/:no', requirePermission('orders.read', 'integration.read'), route((req) => {
       const link = db.prepare(
