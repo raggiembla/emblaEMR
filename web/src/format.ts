@@ -39,6 +39,11 @@ export const MESSAGE_LABEL: Record<string, string> = {
   'job.reimbursement': 'Job Reimbursement',
   'job.coPayment': 'Co-Payment Invoice',
   'job.complete': 'Complete Job',
+  // Jakob's EMR API spec (1.12.2026)
+  'job.createUpdate': 'CreateUpdateJob',
+  'job.addReimbursement': 'AddJobReimbursement',
+  'job.coPaymentInvoice': 'CreateCoPaymentInvoice',
+  'job.customerPayment': 'CreatesCustomerPayment',
 };
 
 export const time = (iso: string) => new Date(iso).toLocaleTimeString('en-GB');

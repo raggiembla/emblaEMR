@@ -30,6 +30,16 @@ const backoffSeconds = (attempts) => Math.min(60, 2 ** attempts);
 const BC_API = {
   'customer.create': 'Create Customer', 'job.create': 'Create Job', 'job.itemUsage': 'Post Item To Job',
   'job.reimbursement': 'Job Reimbursement', 'job.coPayment': 'Co-Payment Invoice', 'job.complete': 'Complete Job',
+  // Jakob's EMR API spec (1.12.2026); the kinds above stay for messages queued before.
+  'job.createUpdate': 'CreateUpdateJob', 'job.addReimbursement': 'AddJobReimbursement',
+  'job.coPaymentInvoice': 'CreateCoPaymentInvoice', 'job.customerPayment': 'CreatesCustomerPayment',
+};
+
+/** A person's BC resource code (Code[20]): first initial + last name, e.g. Dana Whitfield → DWHITFIELD. */
+export const resourceCode = (name) => {
+  const parts = String(name ?? '').normalize('NFD').replace(/[^\p{L}\s]/gu, '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return null;
+  return `${parts.length > 1 ? parts[0][0] : ''}${parts.at(-1)}`.toUpperCase().slice(0, 20);
 };
 
 // How emblaEMR identifies itself to BC's Mapping Setup (Source Type).
@@ -70,7 +80,19 @@ async function bc(method, path, body) {
 }
 
 export function createIntegration(db) {
-  const state = { catalogSyncedAt: null, catalogError: null, subscriptionId: null, webhooks: [] };
+  const state = { catalogSyncedAt: null, catalogError: null, subscriptionId: null, webhooks: [], masterDataAt: null };
+
+  // Master data from BC (Jakob's GetCustomers, GetResources): payers are BC customers, clinicians are BC resources.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS bc_customers (no TEXT PRIMARY KEY, name TEXT NOT NULL, price_group TEXT, blocked INTEGER NOT NULL DEFAULT 0, synced_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS bc_resources (no TEXT PRIMARY KEY, name TEXT NOT NULL, blocked INTEGER NOT NULL DEFAULT 0, synced_at TEXT NOT NULL);
+  `);
+  // The EMR's payer (from the patient's latest visit) → the BC customer with that name. No insurance → PATIENTS.
+  const payerOf = (patientId) => db.prepare(
+    `SELECT pay.NAME AS name FROM encounters e JOIN payers pay ON pay.Id = e.PAYER WHERE e.PATIENT = ? ORDER BY e.START DESC LIMIT 1`,
+  ).get(patientId)?.name ?? 'NO_INSURANCE';
+  const customerFor = (payer) => (payer === 'NO_INSURANCE' || payer === 'Self Pay' ? 'PATIENTS'
+    : db.prepare('SELECT no FROM bc_customers WHERE lower(name) = lower(?) AND blocked = 0').get(payer)?.no ?? null);
 
   const linkOf = (entity, localId) =>
     db.prepare('SELECT bc_no FROM bc_links WHERE entity = ? AND local_id = ?').get(entity, localId)?.bc_no ?? null;
@@ -99,31 +121,18 @@ export function createIntegration(db) {
       logOrderEvent(order.id, `Not sent to Business Central: ${REGION.policy}`);
       return;
     }
-    // A customer is created once per patient: skip if BC already has one, or one is already waiting in the outbox.
-    const customerQueued = db.prepare(
-      "SELECT 1 FROM integration_outbox WHERE kind = 'customer.create' AND json_extract(payload, '$.externalId') = ? AND status != 'failed'",
-    ).get(order.patientId);
-    if (!linkOf('patient', order.patientId) && !customerQueued) {
-      const p = db.prepare(
-        `SELECT p.FIRST, p.LAST, p.ADDRESS, p.CITY, p.STATE, p.ZIP, d.address2, d.country
-         FROM patients p LEFT JOIN patient_details d ON d.patient_id = p.Id WHERE p.Id = ?`,
-      ).get(order.patientId);
-      // Only what an invoice needs: name and billing address (ADR-0003). No date of birth, SSN, phone, email,
-      // diagnosis or other clinical data goes to the ERP.
-      enqueue(order.id, 'customer.create', {
-        externalId: order.patientId,
-        name: `${cleanName(p.FIRST)} ${cleanName(p.LAST)}`,
-        address: [[p.ADDRESS, p.address2].filter(Boolean).join(', '), p.CITY, `${p.STATE} ${p.ZIP}`.trim(), p.country]
-          .filter(Boolean).join(', '),
-      });
-    }
-    // Link fields: the EMR's patient ID, case number and clinic, so BC and the EMR can find each other's records.
-    enqueue(order.id, 'job.create', {
-      externalId: order.id,
-      patientId: order.patientId,
+    // Jakob's spec (1.12.2026): CreateUpdateJob. The BC customer is the primary payer, never the patient: no patient
+    // name or address goes to BC (ADR-0003). The patient is linked by the EMR's pseudonymous ID and the case no.
+    const practitioner = db.prepare('SELECT practitioner FROM orders WHERE id = ?').get(order.id)?.practitioner;
+    enqueue(order.id, 'job.createUpdate', {
+      mode: 'create',
       caseNo: order.orderNo,
       clinic: order.tenantId,
+      patientId: order.patientId,
+      payer: payerOf(order.patientId),
+      resourceNo: resourceCode(practitioner),
       description: `${order.orderNo} · ${order.type}`,
+      startingDate: now().slice(0, 10),
     });
   }
 
@@ -134,7 +143,8 @@ export function createIntegration(db) {
   function orderDelivered(order) {
     if (!SENDS_PATIENT_DATA) return;
     // Orders from before the integration existed have no job yet.
-    if (!db.prepare("SELECT 1 FROM integration_outbox WHERE order_id = ? AND kind = 'job.create'").get(order.id)) {
+    const v2 = !db.prepare("SELECT 1 FROM integration_outbox WHERE order_id = ? AND kind = 'job.create'").get(order.id);
+    if (v2 && !db.prepare("SELECT 1 FROM integration_outbox WHERE order_id = ? AND kind = 'job.createUpdate'").get(order.id)) {
       orderCreated(order);
     }
     for (const item of order.items) {
@@ -153,14 +163,48 @@ export function createIntegration(db) {
         });
       }
     }
-    const { insuranceEstimate, patientEstimate } = order.financials;
-    if (insuranceEstimate > 0) {
-      enqueue(order.id, 'job.reimbursement', { externalId: `${order.id}:reimbursement`, billTo: order.payer, amount: insuranceEstimate });
+    const { insuranceEstimate, patientEstimate, insuranceShare, total } = order.financials;
+    const today = now().slice(0, 10);
+    if (!v2) {
+      // A job made with the old API (before 1.12.2026) is finished the old way.
+      if (insuranceEstimate > 0) {
+        enqueue(order.id, 'job.reimbursement', { externalId: `${order.id}:reimbursement`, billTo: order.payer, amount: insuranceEstimate });
+      }
+      if (patientEstimate > 0) enqueue(order.id, 'job.coPayment', { externalId: `${order.id}:co-payment`, amount: patientEstimate });
+      enqueue(order.id, 'job.complete', {});
+      return;
     }
-    if (patientEstimate > 0) {
-      enqueue(order.id, 'job.coPayment', { externalId: `${order.id}:co-payment`, amount: patientEstimate });
+    // AddJobReimbursement: what the primary payer is billed, one line per HCPCS code. Quantity is a change; at delivery
+    // it is the whole quantity. The EMR's price is used (overridePrice): the payer's share, or all of it with no insurer.
+    const share = insuranceShare > 0 ? insuranceShare : 1;
+    for (const item of order.items) {
+      enqueue(order.id, 'job.addReimbursement', {
+        externalId: `${order.id}:reimb:${item.id}`, reimbursementCode: item.hcpcs ?? item.itemNo, description: item.name.slice(0, 50), planningDate: today,
+        quantity: item.qty, unitPrice: Math.round(item.unitPrice * share * 100) / 100, overridePrice: true, type: 'Item',
+      });
     }
-    enqueue(order.id, 'job.complete', {});
+    // CreateCoPaymentInvoice: the patient's share. No name or address: in the US the EMR invoices the patient (ADR-0003).
+    if (insuranceShare > 0 && patientEstimate > 0) {
+      enqueue(order.id, 'job.coPaymentInvoice', {
+        externalId: `${order.id}:co-payment`, itemNo: 'COPAY', description: `Co-payment ${order.orderNo}`, quantity: 1,
+        unitPrice: patientEstimate, documentDate: today, paid: false,
+      });
+    }
+    // CreateUpdateJob with EndingDate: delivered, ready to invoice; JobTotalPrice for the check against BC.
+    enqueue(order.id, 'job.createUpdate', { mode: 'end', endingDate: today, jobTotalPrice: total });
+  }
+
+  /** Billing → Claims: a claim marked paid → CreatesCustomerPayment for the payer's share, against the BC job. */
+  function claimPaid(claim) {
+    if (!SENDS_PATIENT_DATA) return;
+    if (!db.prepare("SELECT 1 FROM integration_outbox WHERE order_id = ? AND kind = 'job.createUpdate'").get(claim.order_id)) return;
+    const selfPay = claim.payer === 'Self Pay';
+    const order = db.prepare('SELECT order_no FROM orders WHERE id = ?').get(claim.order_id);
+    enqueue(claim.order_id, 'job.customerPayment', {
+      externalId: `claim:${claim.id}:paid`, claimId: claim.id, caseNo: order?.order_no,
+      paymentAmount: Math.round(claim.total * (selfPay ? 1 : 0.8) * 100) / 100, paymentDate: now().slice(0, 10),
+      paymentMethod: 1, invoiceBatchNo: `CLM-${claim.id}`,
+    });
   }
 
   // ---- Sending ----
@@ -205,6 +249,45 @@ export function createIntegration(db) {
       const j = await bc('POST', `/job/jobs/${jobNoFor(orderId)}/complete`, {});
       logOrderEvent(orderId, `Delivery posted to job ${j.no}; job is ${j.status}`);
       return `Job ${j.no} ${j.status}`;
+    },
+
+    // ---- Jakob's EMR API spec ----
+    'job.createUpdate': async (orderId, p) => {
+      if (p.mode === 'end') {
+        const j = await bc('POST', '/job/createUpdateJob', { JobNo: jobNoFor(orderId), EndingDate: p.endingDate, JobTotalPrice: p.jobTotalPrice });
+        logOrderEvent(orderId, `Job ${j.JobNo} delivered (EndingDate ${j.EndingDate}): ${j.Status}, ready to invoice`);
+        return `Job ${j.JobNo} ${j.Status}`;
+      }
+      if (!state.masterDataAt) await syncMasterData();
+      const customerNo = customerFor(p.payer);
+      // A payer BC does not have yet: someone in BC adds the customer; the next sync finds it and the message goes on.
+      if (!customerNo) throw new BcError(null, `Payer "${p.payer}" is not a BC customer yet (GetCustomers)`, true, 'CUSTOMER_UNKNOWN');
+      const resourceNo = p.resourceNo && db.prepare('SELECT 1 FROM bc_resources WHERE no = ?').get(p.resourceNo) ? p.resourceNo : null;
+      const j = await bc('POST', '/job/createUpdateJob', {
+        SourceType: SOURCE_TYPE, CaseNo: p.caseNo, ClinicNo: p.clinic, CustomerNo: customerNo, ResourceNo: resourceNo,
+        Description: p.description, StartingDate: p.startingDate, ExternalPatientId: p.patientId,
+      });
+      link('order', orderId, j.JobNo);
+      logOrderEvent(orderId, `Job ${j.JobNo} created in Business Central (CreateUpdateJob) for payer ${customerNo}${resourceNo ? `, resource ${resourceNo}` : ''}, location ${j.ClinicNo}`);
+      return `Job ${j.JobNo}`;
+    },
+    'job.addReimbursement': async (orderId, p) => {
+      const r = await bc('POST', '/job/addJobReimbursement', { ...p, jobNo: jobNoFor(orderId) });
+      return `${r.reimbursementCode} × ${r.quantityOnJob} on job (${r.lineAmount})`;
+    },
+    'job.coPaymentInvoice': async (orderId, p) => {
+      const r = await bc('POST', '/job/createCoPaymentInvoice', { ...p, jobNo: jobNoFor(orderId) });
+      return `Invoice ${r.invoiceNo} to ${r.customerNo}`;
+    },
+    'job.customerPayment': async (orderId, p) => {
+      const jobNo = jobNoFor(orderId);
+      const job = await bc('GET', `/job/createUpdateJob?jobNo=${encodeURIComponent(jobNo)}`);
+      const r = await bc('POST', '/job/createsCustomerPayment', {
+        externalId: p.externalId, externalInvoiceNo: jobNo, customerNo: job.CustomerNo, paymentAmount: p.paymentAmount,
+        paymentDate: p.paymentDate, paymentBatchNo: `EMR-${p.paymentDate}`, invoiceBatchNo: p.invoiceBatchNo, paymentMethod: p.paymentMethod,
+      });
+      logOrderEvent(orderId, `Claim #${p.claimId} payment ${p.paymentAmount} sent to Business Central (job ${jobNo}, customer ${job.CustomerNo})`);
+      return `Payment ${r.entryNo}${r.unapplied ? `, ${r.unapplied} unapplied` : ''}`;
     },
   };
 
@@ -270,6 +353,25 @@ export function createIntegration(db) {
       return items.length;
     } catch (e) {
       state.catalogError = e.message;
+      throw e;
+    }
+  }
+
+  /** GetCustomers (payers) and GetResources into the EMR, so jobs carry BC's customer and resource numbers. */
+  async function syncMasterData() {
+    try {
+      const [customers, resources] = await Promise.all([
+        bc('GET', `/cliniccommercial/getCustomers?clinicNo=${encodeURIComponent(REGION_ID)}`), bc('GET', '/cliniccommercial/getResources'),
+      ]);
+      const ts = now();
+      const c = db.prepare('INSERT OR REPLACE INTO bc_customers (no, name, price_group, blocked, synced_at) VALUES (?, ?, ?, ?, ?)');
+      for (const x of customers) c.run(x.No, x.Name, x.CustPriceGroup ?? null, x.BlockedStatus === '1' ? 1 : 0, ts);
+      const r = db.prepare('INSERT OR REPLACE INTO bc_resources (no, name, blocked, synced_at) VALUES (?, ?, ?, ?)');
+      for (const x of resources) r.run(x.no, x.name, x.blockedStatus ? 1 : 0, ts);
+      state.masterDataAt = ts;
+      return { customers: customers.length, resources: resources.length };
+    } catch (e) {
+      state.masterDataError = e.message;
       throw e;
     }
   }
@@ -350,6 +452,11 @@ export function createIntegration(db) {
     const purchasing = () => sendPurchaseOrders().then(pollPurchaseOrders).catch(console.error).finally(() => setTimeout(purchasing, 2000));
     purchasing();
     setInterval(() => syncCatalog().catch(() => {}), CATALOG_SYNC_MS);
+    // Payers and resources: at start, then with the catalogue. A new payer in BC reaches waiting jobs within minutes.
+    if (SENDS_PATIENT_DATA) {
+      syncMasterData().catch(() => {});
+      setInterval(() => syncMasterData().catch(() => {}), CATALOG_SYNC_MS);
+    }
   }
 
   // ---- Read side for the UI ----
@@ -439,7 +546,19 @@ export function createIntegration(db) {
       return { retried: Number(req.params.id) };
     }));
 
-    app.post('/api/integration/catalog/sync', manage, route(async () => ({ items: await syncCatalog(), syncedAt: state.catalogSyncedAt })));
+    app.post('/api/integration/catalog/sync', manage, route(async () => ({
+      items: await syncCatalog(), syncedAt: state.catalogSyncedAt, ...(SENDS_PATIENT_DATA && { masterData: await syncMasterData() }),
+    })));
+
+    // GetJobAmounts: BC's total for one of this clinic's jobs next to the EMR's, the final check before billing.
+    app.get('/api/integration/bc/jobAmounts', requirePermission('orders.read', 'integration.read'), route((req) => {
+      const jobNo = String(req.query.jobNo ?? '');
+      const link = db.prepare(
+        "SELECT 1 FROM bc_links l JOIN orders o ON o.id = l.local_id WHERE l.entity = 'order' AND l.bc_no = ? AND o.tenant_id = ?",
+      ).get(jobNo, req.user.tenantId);
+      if (!link) throw Object.assign(new Error('Job not found'), { status: 404 });
+      return bc('GET', `/job/getJobAmounts?jobNo=${encodeURIComponent(jobNo)}`);
+    }));
     app.get('/api/integration/bc/api-log', read, route(() => bc('GET', '/admin/apiLog?limit=50')));
     app.post('/api/integration/bc/chaos', manage, route((req) => bc('POST', '/admin/chaos', { failureRate: req.body?.failureRate })));
 
@@ -482,5 +601,5 @@ export function createIntegration(db) {
     }));
   }
 
-  return { orderCreated, orderDelivered, forOrder, registerRoutes, registerWebhook, start };
+  return { orderCreated, orderDelivered, claimPaid, forOrder, registerRoutes, registerWebhook, start };
 }

@@ -63,6 +63,31 @@ const CATALOG = [
   ['NS-0006', 'CO-CRO-02', 'Cranial remolding orthosis', 'Contoso Orthotics', 'Contoso Orthotics', 'Cranial orthosis', 'orthosis', 'L0112', 1450, 'none'],
 ];
 
+// ---- Jakob's EMR API spec (Confluence "API's in relation to EMR", aligned 1.12.2026) ----
+// Customers are payers, never patients. One customer, PATIENTS, takes every invoice to a patient (self pay and
+// co-payments); the name on such an invoice comes with the request, if at all. Price groups drive GetSalesPrices.
+const PAYERS = [
+  // no, name, address, post code, city, price group
+  ['P-MEDICARE', 'Medicare', 'PO Box 6703', '46206', 'Indianapolis IN', 'MEDICARE'],
+  ['P-MEDICAID', 'Medicaid', 'PO Box 9118', '02171', 'Quincy MA', 'MEDICAID'],
+  ['P-DUAL', 'Dual Eligible', 'PO Box 9118', '02171', 'Quincy MA', 'MEDICAID'],
+  ['P-AETNA', 'Aetna', 'PO Box 14079', '40512', 'Lexington KY', 'COMMERCIAL'],
+  ['P-ANTHEM', 'Anthem', 'PO Box 105187', '30348', 'Atlanta GA', 'COMMERCIAL'],
+  ['P-BCBS', 'Blue Cross Blue Shield', 'PO Box 986020', '02298', 'Boston MA', 'COMMERCIAL'],
+  ['P-CIGNA', 'Cigna Health', 'PO Box 188061', '37422', 'Chattanooga TN', 'COMMERCIAL'],
+  ['P-HUMANA', 'Humana', 'PO Box 14601', '40512', 'Lexington KY', 'COMMERCIAL'],
+  ['P-UHC', 'UnitedHealthcare', 'PO Box 740800', '30374', 'Atlanta GA', 'COMMERCIAL'],
+  ['PATIENTS', 'Patient invoices (self pay, co-payments)', '', '', '', 'RETAIL'],
+];
+// Share of the base (Medicare-like) price per price group, for GetSalesPrices.
+const PRICE_GROUPS = { MEDICARE: 1, MEDICAID: 0.8, COMMERCIAL: 1.15, RETAIL: 1 };
+// Clinicians as BC resources (Code[20]: first initial + last name), for jobs, purchase requests, scans and hours.
+// The same people as the EMR's demo users; names are made up.
+const RESOURCES = [
+  ['DWHITFIELD', 'Dana Whitfield', 'HOUR', 95], ['JLEE', 'Jordan Lee', 'HOUR', 95], ['MHALE', 'Morgan Hale', 'HOUR', 110],
+  ['TECH-BOS', 'Boston clinic technician', 'HOUR', 60],
+];
+
 /** A stable made-up EAN-13 for an item no.: prefix 569 (Iceland), 9 digits from the item no., check digit. */
 export function barcodeFor(itemNo) {
   let h = 0;
@@ -237,6 +262,80 @@ export function openDb() {
   // Barcodes (EAN-13 style, made up) for every item.
   const addRef = db.prepare('INSERT OR IGNORE INTO item_references (reference_no, item_no) VALUES (?, ?)');
   db.prepare('SELECT no FROM items ORDER BY no').all().forEach(({ no }) => addRef.run(barcodeFor(no), no));
+
+  // ---- Jakob's EMR API spec (1.12.2026) ----
+  const custCols = db.prepare('PRAGMA table_info(customers)').all().map((c) => c.name);
+  for (const [col, def] of [['customer_type', "TEXT NOT NULL DEFAULT 'Patient'"], ['clinic_no', 'TEXT'], ['post_code', 'TEXT'], ['city', 'TEXT'],
+    ['cust_price_group', 'TEXT'], ['blocked', 'INTEGER NOT NULL DEFAULT 0'], ['needs_approval', 'INTEGER NOT NULL DEFAULT 0'],
+    ['transferred_copayment', 'INTEGER NOT NULL DEFAULT 0'], ['modified_at', 'TEXT']]) {
+    if (!custCols.includes(col)) db.exec(`ALTER TABLE customers ADD COLUMN ${col} ${def}`);
+  }
+  const ts0 = new Date().toISOString();
+  const addPayer = db.prepare(
+    `INSERT OR IGNORE INTO customers (no, external_id, name, address, created_at, customer_type, clinic_no, post_code, city, cust_price_group, modified_at)
+     VALUES (?, ?, ?, ?, ?, 'Payer', 'ALL', ?, ?, ?, ?)`,
+  );
+  for (const [no, name, address, postCode, city, group] of PAYERS) addPayer.run(no, `payer:${no}`, name, address, ts0, postCode, city, group, ts0);
+
+  const jobCols2 = db.prepare('PRAGMA table_info(jobs)').all().map((c) => c.name);
+  for (const [col, def] of [['resource_no', 'TEXT'], ['starting_date', 'TEXT'], ['ending_date', 'TEXT'], ['job_total_price', 'REAL'],
+    ['job_type', 'TEXT'], ['warranty', 'INTEGER NOT NULL DEFAULT 0'], ['customer_approver', 'TEXT'], ['referral_no', 'TEXT'],
+    ['client_json', 'TEXT'], ['api', "TEXT NOT NULL DEFAULT 'v1'"]]) {
+    if (!jobCols2.includes(col)) db.exec(`ALTER TABLE jobs ADD COLUMN ${col} ${def}`);
+  }
+  const invCols = db.prepare('PRAGMA table_info(sales_invoices)').all().map((c) => c.name);
+  for (const [col, def] of [['kind', 'TEXT'], ['bill_to_name', 'TEXT'], ['bill_to_address', 'TEXT'], ['paid_amount', 'REAL NOT NULL DEFAULT 0']]) {
+    if (!invCols.includes(col)) db.exec(`ALTER TABLE sales_invoices ADD COLUMN ${col} ${def}`);
+  }
+  db.exec(`
+    -- Reimbursement codes (HCPCS) as BC items of their own category: what the EMR bills. Not stocked, not purchased.
+    CREATE TABLE IF NOT EXISTS reimbursement_codes (
+      code TEXT PRIMARY KEY, description TEXT NOT NULL, item_cat_code TEXT NOT NULL, item_cat_description TEXT NOT NULL,
+      parent_cat_code TEXT NOT NULL, parent_cat_description TEXT NOT NULL, base_price REAL NOT NULL,
+      copayment_code INTEGER NOT NULL DEFAULT 0, modified_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS sales_prices (
+      item_no TEXT NOT NULL, sales_code TEXT NOT NULL, base_unit_price REAL NOT NULL, starting_date TEXT, ending_date TEXT,
+      PRIMARY KEY (item_no, sales_code)
+    );
+    CREATE TABLE IF NOT EXISTS resources (
+      no TEXT PRIMARY KEY, name TEXT NOT NULL, base_uom TEXT NOT NULL, blocked INTEGER NOT NULL DEFAULT 0, unit_price REAL NOT NULL,
+      modified_at TEXT NOT NULL
+    );
+    -- AddJobReimbursement: every call is kept as sent (quantity is a change, + or -); the job's lines are their sum.
+    CREATE TABLE IF NOT EXISTS job_reimbursement_entries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, job_no TEXT NOT NULL REFERENCES jobs(no), type TEXT NOT NULL, code TEXT NOT NULL,
+      description TEXT, planning_date TEXT, qty_delta REAL NOT NULL, unit_price REAL NOT NULL, override_price INTEGER NOT NULL,
+      external_id TEXT UNIQUE, created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS customer_payments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, external_invoice_no TEXT NOT NULL, customer_no TEXT NOT NULL, job_no TEXT,
+      amount REAL NOT NULL, payment_date TEXT NOT NULL, payment_batch_no TEXT, invoice_batch_no TEXT, payment_method TEXT NOT NULL,
+      external_id TEXT UNIQUE, created_at TEXT NOT NULL
+    );
+  `);
+  // Reimbursement codes from the HCPCS codes BC's items and catalog carry, at the item's sales price, plus a co-payment item.
+  const addCode = db.prepare(
+    `INSERT OR IGNORE INTO reimbursement_codes (code, description, item_cat_code, item_cat_description, parent_cat_code, parent_cat_description, base_price, copayment_code, modified_at)
+     VALUES (?, ?, ?, ?, 'HCPCS', 'HCPCS reimbursement codes', ?, 0, ?)`,
+  );
+  const codeRows = [
+    ...db.prepare('SELECT hcpcs, description, order_type, unit_price FROM items WHERE hcpcs IS NOT NULL').all(),
+    ...db.prepare('SELECT hcpcs, description, order_type, ROUND(unit_cost / 0.55, 2) AS unit_price FROM catalog_items WHERE hcpcs IS NOT NULL').all(),
+  ];
+  for (const r of codeRows) {
+    addCode.run(r.hcpcs, r.description, r.order_type === 'prosthesis' ? 'L-PROS' : 'L-ORTH',
+      r.order_type === 'prosthesis' ? 'Prosthetic L-codes' : 'Orthotic L-codes', r.unit_price, ts0);
+  }
+  db.prepare(
+    `INSERT OR IGNORE INTO reimbursement_codes VALUES ('COPAY', 'Patient co-payment', 'COPAY', 'Co-payments', 'COPAY', 'Co-payments', 0, 1, ?)`,
+  ).run(ts0);
+  const addPrice = db.prepare('INSERT OR IGNORE INTO sales_prices (item_no, sales_code, base_unit_price, starting_date) VALUES (?, ?, ?, ?)');
+  for (const r of db.prepare("SELECT * FROM reimbursement_codes WHERE code != 'COPAY'").all()) {
+    for (const [group, factor] of Object.entries(PRICE_GROUPS)) addPrice.run(r.code, group, Math.round(r.base_price * factor * 100) / 100, '2026-01-01');
+  }
+  const addRes = db.prepare('INSERT OR IGNORE INTO resources VALUES (?, ?, ?, 0, ?, ?)');
+  for (const [no, name, uom, price] of RESOURCES) addRes.run(no, name, uom, price, ts0);
 
   // Planning defaults from the starting stock: reorder at a quarter of it, order it back up to the starting level.
   const start = new Map(ITEMS.map((i) => [i[0], i[7]]));

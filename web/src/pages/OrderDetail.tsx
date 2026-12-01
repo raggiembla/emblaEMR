@@ -331,6 +331,31 @@ function BusinessCentral({ order, canRetry, onRetry }: { order: Order; canRetry:
                   ))}
                   <dt>Invoiced</dt><dd>{money(job.data.totals.invoiced)} of {money(job.data.totals.billable)}</dd>
                 </dl>
+                {job.data.reimbursementLines && (
+                  <>
+                    <h4>Reimbursement lines (AddJobReimbursement) · billed to {job.data.customerNo}</h4>
+                    <table className="grid compact">
+                      <thead><tr><th>Code</th><th>Description</th><th className="num">Qty</th><th className="num">Unit price</th><th className="num">Amount</th><th className="num">Calls</th></tr></thead>
+                      <tbody>
+                        {job.data.reimbursementLines.map((l) => (
+                          <tr key={`${l.type}${l.code}`}>
+                            <td className="mono">{l.code}</td><td>{l.description}</td><td className="num">{l.quantity}</td>
+                            <td className="num">{money(l.unitPrice)}</td><td className="num">{money(l.lineAmount)}</td>
+                            <td className="num" title="Each call sends a change in quantity; the line is their sum">{l.calls}</td>
+                          </tr>
+                        ))}
+                        {!job.data.reimbursementLines.length && <tr><td colSpan={6} className="muted">Sent at delivery</td></tr>}
+                      </tbody>
+                    </table>
+                  </>
+                )}
+                {job.data.amounts && job.data.amounts.emr != null && (
+                  <p className={`small ${job.data.amounts.difference ? 'error' : 'muted'}`}>
+                    Check (GetJobAmounts): BC {money(job.data.amounts.total)} · EMR {money(job.data.amounts.emr)}
+                    {job.data.amounts.difference ? ` · difference ${money(job.data.amounts.difference)}` : ' · they match'}
+                    {job.data.payments?.length ? ` · paid ${money(job.data.payments.reduce((s, p) => s + p.paymentAmount, 0))}` : ''}
+                  </p>
+                )}
                 <h4>Purchases in BC</h4>
                 <BcPurchaseStatuses jobNo={jobNo} />
               </>

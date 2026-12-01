@@ -9,5 +9,10 @@ export function bcPage(page: string, params: Record<string, string> = {}) {
   return `${base}${page}${q ? `?${q}` : ''}`;
 }
 
-/** The signed-in user as a BC resource code (Code[20]): the part of the email before @, in capitals. */
-export const resourceNo = (email: string) => email.split('@')[0].toUpperCase().slice(0, 20);
+/** The signed-in user as a BC resource code (Code[20]): first initial + last name, e.g. Dana Whitfield → DWHITFIELD.
+ *  The same rule as the EMR API's resourceCode, and BC's GetResources has these codes. */
+export const resourceNo = (name: string) => {
+  const parts = name.normalize('NFD').replace(/[^\p{L}\s]/gu, '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '';
+  return `${parts.length > 1 ? parts[0][0] : ''}${parts[parts.length - 1]}`.toUpperCase().slice(0, 20);
+};

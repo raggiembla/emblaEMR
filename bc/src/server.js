@@ -110,12 +110,18 @@ function transaction(fn) {
   }
 }
 
-const customerJson = (c) => ({ no: c.no, externalId: c.external_id, name: c.name, address: c.address, createdAt: c.created_at });
+const customerJson = (c) => ({
+  no: c.no, externalId: c.external_id, name: c.name, address: c.address, createdAt: c.created_at,
+  type: c.customer_type ?? 'Patient', priceGroup: c.cust_price_group ?? null,
+});
 const jobJson = (j) => ({
   no: j.no, externalId: j.external_id, customerNo: j.customer_no, description: j.description,
   jobTemplate: j.job_template, status: j.status, createdAt: j.created_at, updatedAt: j.updated_at,
   sourceType: j.source_type ?? null, emrPatientId: j.emr_patient_id ?? null, emrCaseNo: j.emr_case_no ?? null,
   locationCode: j.clinic_code ?? null,
+  // Jakob's spec (1.12.2026): which API made the job, and the header fields from CreateUpdateJob.
+  api: j.api ?? 'v1', resourceNo: j.resource_no ?? null, endingDate: j.ending_date ?? null, jobTotalPrice: j.job_total_price ?? null,
+  warranty: !!j.warranty,
 });
 
 function jobDetail(no) {
@@ -134,8 +140,19 @@ function jobDetail(no) {
     'SELECT no, bill_to AS billTo, amount, posted_at AS postedAt FROM sales_invoices WHERE job_no = ? ORDER BY no',
   ).all(no);
   const sum = (rows) => round(rows.reduce((s, r) => s + r.amount, 0));
+  // Spec jobs (CreateUpdateJob): the reimbursement lines and the amounts check.
+  const v2 = job.api === 'v2' ? (() => {
+    const { total, reimb, copay } = jobAmounts(no);
+    return {
+      reimbursementLines: reimbursementLines(no),
+      amounts: { total, reimbursement: reimb, coPayment: copay, emr: job.job_total_price,
+        difference: job.job_total_price == null ? null : round(job.job_total_price - total) },
+      payments: db.prepare('SELECT * FROM customer_payments WHERE job_no = ? ORDER BY id').all(no).map((p) => paymentJson(p)),
+    };
+  })() : {};
   return {
     ...jobJson(job),
+    ...v2,
     itemUsage,
     planningLines,
     invoices,
@@ -833,6 +850,323 @@ app.get('/purchase/purchaseStatuses', route((req) => {
   return [...fromRequests, ...fromUc05];
 }));
 
+// ---- Jakob's EMR API spec (Confluence "API's in relation to EMR", aligned 1.12.2026) ----
+// Field names as on his page. The older /cliniccommercial/customers and /job/jobs/* APIs stay for the ClinicBuddy
+// adapter. Extensions beyond the spec are marked "ext." and listed in docs as proposals:
+//   SourceType + CaseNo make CreateUpdateJob idempotent on create; externalId makes the other POSTs idempotent;
+//   ExternalPatientId carries the EMR's pseudonymous patient ID (no name, ADR-0003).
+
+const dateOnly = (v) => (v ? String(v).slice(0, 10) : null);
+const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v ?? ''));
+const modifiedFilter = (q) => (q.dateModified ? String(q.dateModified).slice(0, 10) : null);
+
+// Master data from BC
+app.get('/cliniccommercial/getCustomers', route((req) => {
+  const since = modifiedFilter(req.query);
+  const clinic = req.query.clinicNo ? String(req.query.clinicNo) : null;
+  return db.prepare(
+    `SELECT * FROM customers WHERE customer_type = 'Payer' AND (? IS NULL OR clinic_no IN ('ALL', ?))
+     AND (? IS NULL OR substr(modified_at, 1, 10) >= ?) ORDER BY no`,
+  ).all(clinic, clinic, since, since).map((c) => ({
+    ClinicNo: c.clinic_no, No: c.no, Name: c.name, Address: c.address, PostCode: c.post_code, City: c.city,
+    BlockedStatus: c.blocked ? '1' : '0', CustPriceGroup: c.cust_price_group, TransferredCoPayment: c.transferred_copayment ? 'true' : 'false',
+    NeedsApproval: c.needs_approval ? 'true' : 'false', CustomerComments: { CommentLine: '' },
+  }));
+}));
+
+app.get('/cliniccommercial/getItems', route((req) => {
+  const since = modifiedFilter(req.query);
+  const codes = db.prepare('SELECT * FROM reimbursement_codes WHERE (? IS NULL OR substr(modified_at, 1, 10) >= ?) ORDER BY code').all(since, since)
+    .map((r) => ({
+      No: r.code, Description: r.description.slice(0, 50), BaseUnitOfMeasure: 'PCS', itemCatCode: r.item_cat_code, itemCatDescription: r.item_cat_description,
+      ParentItemCategoryCode: r.parent_cat_code, ParentItemCategoryDescription: r.parent_cat_description, VendorItemNo: '', VendorNo: '', VendorName: '',
+      PriceCalcGroup: r.code === 'COPAY' ? '' : 'HCPCS', BOMItem: 'false', VATPercent: '0', CoPaymentCode: r.copayment_code ? 'true' : 'false',
+      Attributes: '', Substitutions: '',
+    }));
+  // Finished goods the EMR may sell. No date-modified column on items in the simulation: always all of them.
+  const goods = db.prepare('SELECT * FROM items ORDER BY no').all().map((i) => ({
+    No: i.no, Description: i.description.slice(0, 50), BaseUnitOfMeasure: 'PCS', itemCatCode: i.order_type === 'prosthesis' ? 'PROS' : 'ORTH',
+    itemCatDescription: i.item_category, ParentItemCategoryCode: 'FG', ParentItemCategoryDescription: 'Finished goods', VendorItemNo: i.vendor_item_no ?? '',
+    VendorNo: vendorFor(i), VendorName: vendorFor(i), PriceCalcGroup: '', BOMItem: 'false', VATPercent: '0', CoPaymentCode: 'false',
+    Attributes: i.hcpcs ? `HCPCS ${i.hcpcs}` : '', Substitutions: '',
+  }));
+  return [...codes, ...goods];
+}));
+
+app.get('/cliniccommercial/getSalesPrices', route(() =>
+  db.prepare('SELECT * FROM sales_prices ORDER BY item_no, sales_code').all().map((p) => ({
+    itemNo: p.item_no, salesCode: p.sales_code, baseUnitPrice: p.base_unit_price, startingDate: p.starting_date ?? '', endingDate: p.ending_date ?? '',
+  }))));
+
+app.get('/cliniccommercial/getResources', route(() =>
+  db.prepare('SELECT * FROM resources ORDER BY no').all().map((r) => ({
+    no: r.no, name: r.name, baseUnitOfMeasure: r.base_uom, blockedStatus: !!r.blocked, unitPrice: r.unit_price,
+  }))));
+
+// Jobs, data to BC
+const jobV2Json = (j) => ({
+  JobNo: j.no, ClinicNo: j.clinic_code, ResourceNo: j.resource_no, CustomerNo: j.customer_no, CaseNo: j.emr_case_no, Description: j.description,
+  StartingDate: j.starting_date, EndingDate: j.ending_date, JobTotalPrice: j.job_total_price, JobTypeIII_GD3: j.job_type,
+  WarrantyReparation: !!j.warranty, CustomerApprover: j.customer_approver, ReferralNumber: j.referral_no, Status: j.status,
+  SourceType: j.source_type, ExternalPatientId: j.emr_patient_id,
+});
+
+/** The price BC uses for a code on a job: the customer's price group, valid on the date, else the code's base price. */
+function bcPrice(type, code, customerNo, date) {
+  if (type === 'Resource') {
+    const r = db.prepare('SELECT * FROM resources WHERE no = ?').get(code);
+    if (!r) throw new HttpError(400, `Resource ${code} does not exist in BC`);
+    return r.unit_price;
+  }
+  const rc = db.prepare('SELECT * FROM reimbursement_codes WHERE code = ?').get(code);
+  if (!rc) {
+    // Finished goods are also sold (GetItems has both): their sales price on the item card.
+    const item = db.prepare('SELECT unit_price FROM items WHERE no = ?').get(code);
+    if (item) return item.unit_price;
+    throw new HttpError(400, `Reimbursement code ${code} does not exist in BC`, 'CODE_UNKNOWN');
+  }
+  const group = db.prepare('SELECT cust_price_group FROM customers WHERE no = ?').get(customerNo)?.cust_price_group;
+  const p = db.prepare(
+    `SELECT base_unit_price FROM sales_prices WHERE item_no = ? AND sales_code = ?
+     AND (starting_date IS NULL OR starting_date = '' OR starting_date <= ?) AND (ending_date IS NULL OR ending_date = '' OR ending_date >= ?)`,
+  ).get(code, group ?? '', date, date);
+  return p?.base_unit_price ?? rc.base_price;
+}
+
+/** The job's reimbursement lines: the sum of every AddJobReimbursement call per type and code. */
+function reimbursementLines(jobNo) {
+  return db.prepare(
+    `SELECT type, code, MAX(description) AS description, SUM(qty_delta) AS quantity,
+            (SELECT unit_price FROM job_reimbursement_entries x WHERE x.job_no = e.job_no AND x.type = e.type AND x.code = e.code ORDER BY id DESC LIMIT 1) AS unitPrice,
+            COUNT(*) AS calls, MAX(planning_date) AS planningDate
+     FROM job_reimbursement_entries e WHERE job_no = ? GROUP BY type, code ORDER BY MIN(id)`,
+  ).all(jobNo).map((l) => ({ ...l, quantity: round(l.quantity), lineAmount: round(l.quantity * l.unitPrice) }));
+}
+
+function jobAmounts(jobNo) {
+  const job = getJob(jobNo);
+  const reimb = reimbursementLines(jobNo).reduce((s, l) => s + l.lineAmount, 0);
+  const copay = db.prepare("SELECT COALESCE(SUM(amount), 0) AS a FROM sales_invoices WHERE job_no = ? AND kind = 'co-payment'").get(jobNo).a;
+  const total = round(job.warranty ? 0 : reimb + copay);
+  return { job, total, reimb: round(reimb), copay: round(copay) };
+}
+
+app.post('/job/createUpdateJob', route((req, res) => {
+  const b = req.body ?? {};
+  const str = (k, max) => (b[k] == null || b[k] === '' ? null : String(b[k]).slice(0, max));
+  for (const k of ['StartingDate', 'EndingDate']) if (b[k] && !isDate(dateOnly(b[k]))) throw new HttpError(400, `${k} must be a date (YYYY-MM-DD)`);
+  if (b.CustomerNo && !db.prepare('SELECT 1 FROM customers WHERE no = ?').get(String(b.CustomerNo))) {
+    throw new HttpError(400, `Customer ${b.CustomerNo} does not exist in BC (use GetCustomers)`, 'CUSTOMER_UNKNOWN');
+  }
+  if (b.ResourceNo && !db.prepare('SELECT 1 FROM resources WHERE no = ?').get(String(b.ResourceNo))) {
+    throw new HttpError(400, `Resource ${b.ResourceNo} does not exist in BC (use GetResources)`, 'RESOURCE_UNKNOWN');
+  }
+  // Client* fields: only if BC must print the patient on an invoice. Kept apart, never on the customer.
+  const clientKeys = ['ClientSocialSecurityNo', 'ClientName', 'ClientAddress', 'ClientAddress2', 'ClientCity', 'ClientPostCode'];
+  const client = Object.fromEntries(clientKeys.filter((k) => b[k]).map((k) => [k, String(b[k]).slice(0, 50)]));
+
+  if (!b.JobNo) {
+    // Create. ext.: the same SourceType + CaseNo again returns the job already made (a lost response, a retry).
+    const sourceType = str('SourceType', 20);
+    const caseNo = str('CaseNo', 20);
+    if (sourceType && caseNo) {
+      const found = db.prepare('SELECT * FROM jobs WHERE source_type = ? AND emr_case_no = ? AND api = ?').get(sourceType, caseNo, 'v2');
+      if (found) { res.set('x-idempotent-replay', 'true'); return jobV2Json(found); }
+    }
+    if (!b.CustomerNo) throw new HttpError(400, 'CustomerNo (the primary payer) is required');
+    if (!b.ClinicNo) throw new HttpError(400, 'ClinicNo is required');
+    const location = sourceType ? resolve(sourceType, 'clinic', String(b.ClinicNo), req.path)
+      : (db.prepare('SELECT 1 FROM item_stock WHERE location = ?').get(String(b.ClinicNo)) ? String(b.ClinicNo) : null);
+    if (!location) throw new HttpError(400, `Location ${b.ClinicNo} does not exist in BC`);
+    const template = db.prepare("SELECT value FROM ws_integration_setup WHERE key = 'job_template'").get().value;
+    const no = nextNo('jobs', 'J');
+    const ts = now();
+    db.prepare(
+      `INSERT INTO jobs (no, external_id, customer_no, description, job_template, status, created_at, updated_at, source_type, emr_patient_id,
+                         emr_case_no, clinic_code, resource_no, starting_date, ending_date, job_total_price, job_type, warranty, customer_approver,
+                         referral_no, client_json, api)
+       VALUES (?, ?, ?, ?, ?, 'Open', ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, 'v2')`,
+    ).run(no, `v2:${sourceType ?? 'NONE'}:${caseNo ?? no}`, String(b.CustomerNo), str('Description', 50), template, ts, ts, sourceType,
+      str('ExternalPatientId', 40), caseNo, location, str('ResourceNo', 20), dateOnly(b.StartingDate) ?? ts.slice(0, 10),
+      b.JobTotalPrice == null ? null : Number(b.JobTotalPrice), str('JobTypeIII_GD3', 20), b.WarrantyReparation ? 1 : 0,
+      str('CustomerApprover', 50), str('ReferralNumber', 30), Object.keys(client).length ? JSON.stringify(client) : null);
+    // An EndingDate already on create: the case is done, so the job can be invoiced.
+    if (b.EndingDate) db.prepare("UPDATE jobs SET ending_date = ?, status = 'Completed' WHERE no = ?").run(dateOnly(b.EndingDate), no);
+    return jobV2Json(getJob(no));
+  }
+
+  // Update: only fields sent change. EndingDate = the case is delivered: the job is ready to invoice (Completed).
+  const job = getJob(String(b.JobNo));
+  if (job.status === 'Invoiced') throw new HttpError(409, `Job ${job.no} is already invoiced`);
+  const set = {
+    customer_no: b.CustomerNo, resource_no: b.ResourceNo, description: str('Description', 50), referral_no: str('ReferralNumber', 30),
+    starting_date: dateOnly(b.StartingDate), ending_date: dateOnly(b.EndingDate), job_type: str('JobTypeIII_GD3', 20),
+    job_total_price: b.JobTotalPrice == null ? undefined : Number(b.JobTotalPrice), customer_approver: str('CustomerApprover', 50),
+    warranty: b.WarrantyReparation == null ? undefined : (b.WarrantyReparation ? 1 : 0),
+    client_json: Object.keys(client).length ? JSON.stringify(client) : undefined,
+  };
+  return transaction(() => {
+    for (const [col, v] of Object.entries(set)) if (v != null) db.prepare(`UPDATE jobs SET ${col} = ? WHERE no = ?`).run(v, job.no);
+    if (b.EndingDate && job.status === 'Open') db.prepare("UPDATE jobs SET status = 'Completed' WHERE no = ?").run(job.no);
+    db.prepare('UPDATE jobs SET updated_at = ? WHERE no = ?').run(now(), job.no);
+    return jobV2Json(getJob(job.no));
+  });
+}));
+
+// "Get CreateUpdateJob" in Jakob's picture: the job header.
+app.get('/job/createUpdateJob', route((req) => jobV2Json(getJob(String(req.query.jobNo ?? '')))));
+
+app.post('/job/addJobReimbursement', route((req, res) => {
+  const b = req.body ?? {};
+  if (b.externalId) {
+    const found = db.prepare('SELECT * FROM job_reimbursement_entries WHERE external_id = ?').get(String(b.externalId));
+    if (found) { res.set('x-idempotent-replay', 'true'); return reimbursementResult(found.job_no, found.type, found.code, found.id); }
+  }
+  const job = getJob(String(b.jobNo ?? ''));
+  if (job.status === 'Invoiced') throw new HttpError(409, `Job ${job.no} is already invoiced`);
+  const type = b.type ?? 'Item';
+  if (!['Item', 'Resource'].includes(type)) throw new HttpError(400, 'type must be Item or Resource');
+  const code = String(b.reimbursementCode ?? '').trim();
+  if (!code) throw new HttpError(400, 'reimbursementCode is required');
+  const qty = Number(b.quantity);
+  if (!Number.isFinite(qty) || qty === 0) throw new HttpError(400, 'quantity must be a non-zero number (the change: + or -)');
+  const date = isDate(b.planningDate) ? b.planningDate : now().slice(0, 10);
+  // bcPrice also checks that the code (or resource) exists in BC, with or without an override.
+  const bcUnitPrice = bcPrice(type, code, job.customer_no, date);
+  const price = b.overridePrice ? Number(b.unitPrice) : bcUnitPrice;
+  if (b.overridePrice && !(price >= 0)) throw new HttpError(400, 'unitPrice is required with overridePrice');
+  const current = db.prepare('SELECT COALESCE(SUM(qty_delta), 0) AS q FROM job_reimbursement_entries WHERE job_no = ? AND type = ? AND code = ?')
+    .get(job.no, type, code).q;
+  if (current + qty < 0) throw new HttpError(409, `Quantity of ${code} on job ${job.no} would be ${current + qty}: it is ${current}`, 'NEGATIVE_QUANTITY');
+  const r = db.prepare(
+    `INSERT INTO job_reimbursement_entries (job_no, type, code, description, planning_date, qty_delta, unit_price, override_price, external_id, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(job.no, type, code, b.description ? String(b.description).slice(0, 50) : null, date, qty, round(price), b.overridePrice ? 1 : 0,
+    b.externalId ? String(b.externalId) : null, now());
+  db.prepare('UPDATE jobs SET updated_at = ? WHERE no = ?').run(now(), job.no);
+  return reimbursementResult(job.no, type, code, Number(r.lastInsertRowid));
+}));
+
+function reimbursementResult(jobNo, type, code, entryId) {
+  const line = reimbursementLines(jobNo).find((l) => l.type === type && l.code === code);
+  return { entryNo: entryId, jobNo, type, reimbursementCode: code, quantityOnJob: line?.quantity ?? 0, unitPrice: line?.unitPrice ?? 0, lineAmount: line?.lineAmount ?? 0 };
+}
+
+// Co-payment: an invoice from the job to a secondary payer, posted at once. In BC it is billed to the one PATIENTS
+// customer; the name and address, if sent, are printed on that invoice only (N/A when the EMR invoices the patient).
+app.post('/job/createCoPaymentInvoice', route((req, res) => {
+  const b = req.body ?? {};
+  if (b.externalId) {
+    const found = db.prepare("SELECT * FROM sales_invoices WHERE no = (SELECT invoice_no FROM job_planning_lines WHERE external_id = ?)").get(String(b.externalId));
+    if (found) { res.set('x-idempotent-replay', 'true'); return coPayJson(found); }
+  }
+  const job = getJob(String(b.jobNo ?? ''));
+  if (job.status === 'Invoiced') throw new HttpError(409, `Job ${job.no} is already invoiced`);
+  const qty = Number(b.quantity ?? 1);
+  const price = Number(b.unitPrice);
+  if (!(qty > 0) || !(price > 0)) throw new HttpError(400, 'quantity and unitPrice must be positive');
+  const itemNo = String(b.itemNo ?? 'COPAY');
+  if (!db.prepare('SELECT 1 FROM reimbursement_codes WHERE code = ?').get(itemNo)) throw new HttpError(400, `Item ${itemNo} does not exist in BC`);
+  if (b.documentDate && !isDate(b.documentDate)) throw new HttpError(400, 'documentDate must be YYYY-MM-DD');
+  const amount = round(qty * price);
+  return transaction(() => {
+    const invoiceNo = nextNo('sales_invoices', 'SI-');
+    db.prepare(
+      `INSERT INTO sales_invoices (no, job_no, bill_to, amount, posted_at, kind, bill_to_name, bill_to_address, paid_amount)
+       VALUES (?, ?, 'PATIENTS', ?, ?, 'co-payment', ?, ?, ?)`,
+    ).run(invoiceNo, job.no, amount, b.documentDate ? `${b.documentDate}T12:00:00.000Z` : now(), b.name ? String(b.name).slice(0, 50) : null,
+      [b.address, b.postCode].filter(Boolean).join(', ').slice(0, 80) || null, b.paid ? amount : 0);
+    db.prepare(
+      `INSERT INTO job_planning_lines (external_id, job_no, line_type, bill_to, amount, invoice_no, created_at)
+       VALUES (?, ?, 'co-payment', 'PATIENTS', ?, ?, ?)`,
+    ).run(b.externalId ? String(b.externalId) : `copay:${invoiceNo}`, job.no, amount, invoiceNo, now());
+    return coPayJson(db.prepare('SELECT * FROM sales_invoices WHERE no = ?').get(invoiceNo));
+  });
+}));
+
+const coPayJson = (i) => ({ invoiceNo: i.no, jobNo: i.job_no, customerNo: i.bill_to, name: i.bill_to_name, amount: i.amount, paid: i.paid_amount >= i.amount });
+
+const PAYMENT_METHODS = { 0: 'Unknown', 1: 'Bank', 2: 'Cash', 3: 'Card', 4: 'Check' };
+// Payment of a claim. externalInvoiceNo is the claim/invoice no. in the EMR, or the BC job no.; BC applies the payment
+// to that job's invoices to the customer.
+app.post('/job/createsCustomerPayment', route((req, res) => {
+  const b = req.body ?? {};
+  if (b.externalId) {
+    const found = db.prepare('SELECT * FROM customer_payments WHERE external_id = ?').get(String(b.externalId));
+    if (found) { res.set('x-idempotent-replay', 'true'); return paymentJson(found); }
+  }
+  const customerNo = String(b.customerNo ?? '');
+  if (!db.prepare('SELECT 1 FROM customers WHERE no = ?').get(customerNo)) throw new HttpError(400, `Customer ${customerNo} does not exist in BC`);
+  const amount = Number(b.paymentAmount);
+  if (!(amount > 0)) throw new HttpError(400, 'paymentAmount must be positive');
+  if (!isDate(b.paymentDate)) throw new HttpError(400, 'paymentDate must be YYYY-MM-DD');
+  const ext = String(b.externalInvoiceNo ?? '');
+  if (!ext) throw new HttpError(400, 'externalInvoiceNo is required');
+  const method = typeof b.paymentMethod === 'number' ? PAYMENT_METHODS[b.paymentMethod] : String(b.paymentMethod ?? '');
+  const methodName = Object.values(PAYMENT_METHODS).find((m) => m.toUpperCase() === String(method).toUpperCase());
+  if (!methodName) throw new HttpError(400, 'paymentMethod must be 0-4 or Bank, Cash, Card, Check');
+  const job = db.prepare('SELECT * FROM jobs WHERE no = ? OR emr_case_no = ? ORDER BY api DESC LIMIT 1').get(ext, ext);
+  return transaction(() => {
+    const r = db.prepare(
+      `INSERT INTO customer_payments (external_invoice_no, customer_no, job_no, amount, payment_date, payment_batch_no, invoice_batch_no, payment_method, external_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(ext, customerNo, job?.no ?? null, round(amount), b.paymentDate, b.paymentBatchNo == null ? null : String(b.paymentBatchNo),
+      b.invoiceBatchNo == null ? null : String(b.invoiceBatchNo), methodName, b.externalId ? String(b.externalId) : null, now());
+    // Apply to the job's open invoices to this customer, oldest first.
+    let left = amount;
+    for (const inv of job ? db.prepare('SELECT * FROM sales_invoices WHERE job_no = ? AND bill_to = ? ORDER BY no').all(job.no, customerNo) : []) {
+      const open = round(inv.amount - inv.paid_amount);
+      if (open <= 0 || left <= 0) continue;
+      const pay = Math.min(open, left);
+      db.prepare('UPDATE sales_invoices SET paid_amount = paid_amount + ? WHERE no = ?').run(round(pay), inv.no);
+      left = round(left - pay);
+    }
+    return paymentJson(db.prepare('SELECT * FROM customer_payments WHERE id = ?').get(r.lastInsertRowid), left);
+  });
+}));
+
+const paymentJson = (p, unapplied = null) => ({
+  entryNo: p.id, externalInvoiceNo: p.external_invoice_no, customerNo: p.customer_no, jobNo: p.job_no, paymentAmount: p.amount,
+  paymentDate: p.payment_date, paymentMethod: p.payment_method, ...(unapplied != null && { unapplied }),
+});
+
+// Jobs, data from BC
+app.get('/job/getJobAmounts', route((req) => {
+  const { job, total, reimb, copay } = jobAmounts(String(req.query.jobNo ?? ''));
+  return {
+    jobTotalAmount: { Job: { JobNo: job.no, TotalAmt: String(total) } },
+    // ext.: the EMR's total from CreateUpdateJob next to BC's, so the check is done once, in one place.
+    emrJobTotalPrice: job.job_total_price, difference: job.job_total_price == null ? null : round(job.job_total_price - total),
+    reimbursementAmount: reimb, coPaymentAmount: copay,
+  };
+}));
+
+app.get('/job/getItemJobs', (req, res, next) => { req.url = req.url.replace('/job/getItemJobs', '/job/itemJobs'); next(); });
+
+app.get('/job/getJobResourceUsages', route((req) => {
+  const job = getJob(String(req.query.jobNo ?? ''));
+  return reimbursementLines(job.no).filter((l) => l.type === 'Resource' && l.quantity > 0).map((l) => {
+    const r = db.prepare('SELECT * FROM resources WHERE no = ?').get(l.code);
+    const unitCost = round((r?.unit_price ?? l.unitPrice) * 0.77);
+    return {
+      systemID: `${job.no}:${l.code}`, jobNo: job.no, postingDate: l.planningDate, resourceCode: l.code, resourceName: r?.name ?? l.description,
+      quantity: l.quantity, unitOfMeasureCode: r?.base_uom ?? 'HOUR', unitCostLCY: unitCost, totalCostLCY: round(unitCost * l.quantity),
+    };
+  });
+}));
+
+// The job page in BC: everything for one job under the spec, in one call.
+app.get('/job/v2/:no', route((req) => {
+  const { job, total, reimb, copay } = jobAmounts(req.params.no);
+  return {
+    header: jobV2Json(job), lines: reimbursementLines(job.no),
+    entries: db.prepare('SELECT id, type, code, qty_delta AS qtyDelta, unit_price AS unitPrice, external_id AS externalId, created_at AS createdAt FROM job_reimbursement_entries WHERE job_no = ? ORDER BY id').all(job.no),
+    invoices: db.prepare('SELECT no, bill_to AS billTo, bill_to_name AS name, amount, paid_amount AS paid, kind, posted_at AS postedAt FROM sales_invoices WHERE job_no = ? ORDER BY no').all(job.no),
+    payments: db.prepare('SELECT * FROM customer_payments WHERE job_no = ? ORDER BY id').all(job.no).map((p) => paymentJson(p)),
+    amounts: { total, reimbursement: reimb, coPayment: copay, emr: job.job_total_price, difference: job.job_total_price == null ? null : round(job.job_total_price - total) },
+  };
+}));
+
 // ---- UC-08 Scan items to a job (1.12.2026) ----
 // Jakob's "Process flow for scanning of Items" as a BC page (/scan-to-job.html?job=): the CPO scans a barcode, BC checks
 // the item exists (Item References, type Bar Code), asks for a lot or serial no. if the item is tracked, lines are queued
@@ -1074,10 +1408,21 @@ function processJobInvoices() {
   const jobs = db.prepare("SELECT * FROM jobs WHERE status = 'Completed'").all();
   for (const job of jobs) {
     const invoices = transaction(() => {
+      // Spec jobs: the reimbursement lines (sum of AddJobReimbursement) become one planning line to the primary payer.
+      // A warranty/reparation job sends no invoice to the payer.
+      if (job.api === 'v2' && !job.warranty) {
+        const amount = round(reimbursementLines(job.no).reduce((s, l) => s + l.lineAmount, 0));
+        if (amount > 0) {
+          db.prepare(
+            `INSERT OR IGNORE INTO job_planning_lines (external_id, job_no, line_type, bill_to, amount, created_at)
+             VALUES (?, ?, 'reimbursement', ?, ?, ?)`,
+          ).run(`${job.no}:reimbursement`, job.no, job.customer_no, amount, now());
+        }
+      }
       const lines = db.prepare('SELECT * FROM job_planning_lines WHERE job_no = ? AND invoice_no IS NULL').all(job.no);
       for (const line of lines) {
         const invoiceNo = nextNo('sales_invoices', 'SI-');
-        db.prepare('INSERT INTO sales_invoices (no, job_no, bill_to, amount, posted_at) VALUES (?, ?, ?, ?, ?)')
+        db.prepare("INSERT INTO sales_invoices (no, job_no, bill_to, amount, posted_at, kind) VALUES (?, ?, ?, ?, ?, 'payer')")
           .run(invoiceNo, job.no, line.bill_to, line.amount, now());
         db.prepare('UPDATE job_planning_lines SET invoice_no = ? WHERE id = ?').run(invoiceNo, line.id);
       }

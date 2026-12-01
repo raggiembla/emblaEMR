@@ -251,7 +251,7 @@ registerPatientOverviewRoutes(app, db);
 registerMedicalHistoryRoutes(app, db);
 registerLmnRoutes(app, db);
 registerAppointmentRoutes(app, db);
-registerClaimRoutes(app, db);
+registerClaimRoutes(app, db, integration);
 registerPurchasingRoutes(app, db);
 registerCrmRoutes(app, db);
 registerFormRoutes(app, db);

@@ -17,7 +17,7 @@ export function OrderInBcButton({ jobNo }: { jobNo: string }) {
   const { session, can } = useSession();
   if (!can('orders.write')) return null;
   return (
-    <a className="pc-btn orange" href={bcPage('purchase-request.html', { job: jobNo, resource: resourceNo(session.user.email) })}
+    <a className="pc-btn orange" href={bcPage('purchase-request.html', { job: jobNo, resource: resourceNo(session.user.name) })}
       target="_blank" rel="noreferrer" title={`Business Central's Purchase Request page for job ${jobNo}`}>
       🛒 Order in BC ↗
     </a>
@@ -29,7 +29,7 @@ export function ScanToJobButton({ jobNo }: { jobNo: string }) {
   const { session, can } = useSession();
   if (!can('orders.write')) return null;
   return (
-    <a className="pc-btn blue" href={bcPage('scan-to-job.html', { job: jobNo, resource: resourceNo(session.user.email) })}
+    <a className="pc-btn blue" href={bcPage('scan-to-job.html', { job: jobNo, resource: resourceNo(session.user.name) })}
       target="_blank" rel="noreferrer" title={`Business Central's Scan to Job page for job ${jobNo}: scan items from the shelf`}>
       ▥ Scan to job ↗
     </a>

@@ -213,6 +213,12 @@ export interface BcJob {
   emrCaseNo: string | null;
   locationCode: string | null;
   itemUsage: { id: number; itemNo: string; description: string; quantity: number; unitPrice: number; amount: number; serialNo: string | null; lotNo?: string | null; source?: string }[];
+  // Jakob's spec jobs (CreateUpdateJob, 1.12.2026)
+  api?: 'v1' | 'v2';
+  resourceNo?: string | null;
+  reimbursementLines?: { type: string; code: string; description: string | null; quantity: number; unitPrice: number; lineAmount: number; calls: number }[];
+  amounts?: { total: number; reimbursement: number; coPayment: number; emr: number | null; difference: number | null };
+  payments?: { entryNo: number; paymentAmount: number; paymentDate: string; paymentMethod: string }[];
   planningLines: { id: number; lineType: string; billTo: string; amount: number; invoiceNo: string | null }[];
   invoices: { no: string; billTo: string; amount: number; postedAt: string }[];
   totals: { usage: number; billable: number; invoiced: number };

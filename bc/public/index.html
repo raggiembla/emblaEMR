@@ -74,8 +74,10 @@
 
     <section class="panel" id="tab-customers" hidden>
     <h2>Customers</h2>
-    <p class="note">Patients become customers so BC can invoice their share. Only name, address and the EMR's id reach BC.
-      Click a customer to see their jobs.</p>
+    <p class="note">Since 1.12.2026 (Jakob's EMR API spec) customers are <b>payers</b>: insurers and public payers, each with a price
+      group, plus one customer <b>PATIENTS</b> for every invoice to a patient (self pay, co-payments). The EMRs read them with
+      GetCustomers and put the payer on the job. Customers of type <i>Patient</i> are from the older API (ClinicBuddy adapter, earlier
+      emblaEMR jobs). Click a customer to see their jobs.</p>
     <div id="customers"></div>
     </section>
 
@@ -303,12 +305,33 @@
         empty: 'Not invoiced yet',
       });
       const totals = el('p', 'Loading…', 'totals');
-      node.append(el('h3', 'Job ledger entries (item usage)'), usage.el, el('h3', 'Job planning lines (billable)'), planning.el,
+      // Spec jobs (CreateUpdateJob): the reimbursement lines, each the sum of AddJobReimbursement calls (+/-).
+      const reimb = new Grid({
+        rowKey: (l) => `${l.type}${l.code}`,
+        columns: [
+          { key: 'type', label: 'Type', value: (l) => l.type },
+          { key: 'code', label: 'Code', value: (l) => l.code },
+          { key: 'desc', label: 'Description', value: (l) => l.description ?? '' },
+          { key: 'qty', label: 'Qty', value: (l) => l.quantity, num: true },
+          { key: 'price', label: 'Unit price', value: (l) => l.unitPrice, text: (l) => money(l.unitPrice), num: true },
+          { key: 'amount', label: 'Amount', value: (l) => l.lineAmount, text: (l) => money(l.lineAmount), num: true },
+          { key: 'calls', label: 'Calls (+/-)', value: (l) => l.calls, num: true },
+        ],
+        empty: 'No reimbursement lines yet',
+      });
+      const reimbHead = el('h3', 'Reimbursement lines (AddJobReimbursement)');
+      reimbHead.hidden = true; reimb.el.hidden = true;
+      node.append(el('h3', 'Job ledger entries (item usage)'), usage.el, reimbHead, reimb.el, el('h3', 'Job planning lines (billable)'), planning.el,
         el('h3', 'Posted sales invoices'), invoices.el, totals);
       const refresh = async () => {
         const j = await getJson(`/job/jobs/${job.no}`);
         usage.setRows(j.itemUsage); planning.setRows(j.planningLines); invoices.setRows(j.invoices);
-        totals.textContent = `Status ${j.status} · usage ${money(j.totals.usage)} · billable ${money(j.totals.billable)} · invoiced ${money(j.totals.invoiced)}`;
+        const v2 = !!j.reimbursementLines;
+        reimbHead.hidden = !v2; reimb.el.hidden = !v2;
+        if (v2) reimb.setRows(j.reimbursementLines);
+        const check = j.amounts?.emr != null ? ` · EMR total ${money(j.amounts.emr)} vs BC ${money(j.amounts.total)}${j.amounts.difference ? ` (difference ${money(j.amounts.difference)})` : ' ✓'}` : '';
+        const paid = j.payments?.length ? ` · payments ${money(j.payments.reduce((s, p) => s + p.paymentAmount, 0))}` : '';
+        totals.textContent = `Status ${j.status}${j.resourceNo ? ` · resource ${j.resourceNo}` : ''} · usage ${money(j.totals.usage)} · billable ${money(j.totals.billable)} · invoiced ${money(j.totals.invoiced)}${check}${paid}`;
       };
       refresh();
       return { node, refresh };
@@ -364,6 +387,8 @@
       columns: [
         { key: 'no', label: 'No.', value: (c) => c.no },
         { key: 'name', label: 'Name', value: (c) => c.name },
+        { key: 'type', label: 'Type', value: (c) => c.type ?? 'Patient' },
+        { key: 'group', label: 'Price group', value: (c) => c.priceGroup ?? '' },
         { key: 'address', label: 'Address', value: (c) => c.address ?? '' },
         { key: 'ext', label: 'External id', value: (c) => c.externalId ?? '' },
         { key: 'jobs', label: 'Jobs', value: (c) => allJobs.filter((j) => j.customerNo === c.no).length, num: true },

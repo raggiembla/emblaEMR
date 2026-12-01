@@ -16,7 +16,7 @@ class HttpError extends Error {
 const DAY = 86400000;
 const days = (iso) => (iso ? Math.floor((Date.now() - Date.parse(iso)) / DAY) : null);
 
-export function registerClaimRoutes(app, db) {
+export function registerClaimRoutes(app, db, integration) {
   const route = (handler) => (req, res) => {
     try {
       res.status(req.method === 'POST' ? 201 : 200).json(handler(req, res));
@@ -97,6 +97,8 @@ export function registerClaimRoutes(app, db) {
                last_payment_at = CASE WHEN ? = 'paid' THEN ? ELSE last_payment_at END
              WHERE id = ?`,
           ).run(target, now, target, now, target, target, now, c.id);
+          // Jakob's spec: a paid claim → CreatesCustomerPayment in BC, in the same transaction (outbox).
+          if (target === 'paid') integration?.claimPaid(c);
         }
         changed++;
         audit(res, { resourceType: 'Claim', action: 'update', resourceId: String(c.id), patientId: c.patient_id });
