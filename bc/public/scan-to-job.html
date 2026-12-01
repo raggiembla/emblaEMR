@@ -124,6 +124,8 @@
     async function scan(code) {
       code = code.trim();
       if (!code || !job) return;
+      // A new scan while the lot/serial window waits: drop the waiting item.
+      if (pending) { pending = null; $('tracking').hidden = true; }
       $('scan').value = '';
       const r = await api(`/purchasing/scan/lookup?barcode=${encodeURIComponent(code)}&location=${encodeURIComponent(location_())}`);
       if (!r.ok) { say(r.error); $('scan').focus(); return; }
@@ -161,15 +163,26 @@
       $('scan').focus();
     }
 
-    function confirmTracking() {
-      const v = $('trkInput').value.trim();
+    async function confirmTracking() {
+      let v = $('trkInput').value.trim();
       if (!v) { $('trkInput').focus(); return; }
+      let expiry = null;
+      // A GS1 label scanned into the lot/serial field: take the lot or serial from it, if it is the same item.
+      if (/^(\(01\)|\][A-Za-z]\d)/.test(v)) {
+        const r = await api(`/purchasing/scan/lookup?barcode=${encodeURIComponent(v)}&location=${encodeURIComponent(location_())}`);
+        if (!pending) return; // canceled meanwhile
+        if (!r.ok) { say(r.error); $('trkInput').select(); return; }
+        if (r.itemNo !== pending.itemNo) { say(`That label is for ${r.itemNo}, not ${pending.itemNo}.`); $('trkInput').select(); return; }
+        const fromLabel = pending.tracking === 'serial' ? r.gs1?.serialNo : r.gs1?.lotNo;
+        if (!fromLabel) { say(`The label has no ${pending.tracking === 'serial' ? 'serial (21)' : 'lot (10)'} for ${r.itemNo}.`); $('trkInput').select(); return; }
+        v = fromLabel; expiry = r.gs1.expiry;
+      }
       if (pending.tracking === 'serial' && lines.some((l) => l.item.itemNo === pending.itemNo && l.serialNo === v)) {
         say(`Serial no. ${v} is already in the lines.`); $('trkInput').select(); return;
       }
       const item = pending;
       pending = null; $('tracking').hidden = true;
-      addLine(item, item.tracking === 'serial' ? { serialNo: v } : { lotNo: v });
+      addLine(item, item.tracking === 'serial' ? { serialNo: v } : { lotNo: v, expiry });
     }
 
     function renderLines(flashIndex = -1) {
