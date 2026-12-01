@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Link, NavLink, Route, Routes, useParams } from 'react-router';
 import { useApi } from '../api';
 import { BC_URL } from '../bc';
-import { BcJobItems, BcPurchaseStatuses, OrderInBcButton, PurchasingFrame, PurchasingWorkspaceButton, ScanToJobButton } from '../BcPurchases';
+import { BcJobItems, BcPurchaseStatuses, PurchasingActions, PurchasingFrame, purchasingLink } from '../BcPurchases';
 import { Card, Status, Tags } from '../components';
 import { date, money } from '../format';
 import PatientOrders from './PatientOrders';
@@ -72,6 +72,8 @@ export default function PatientChart() {
   const base = `/patients/${p.id}`;
   const o = ov.data;
   const who = encodeURIComponent(`${p.firstName} ${p.lastName}`);
+  // Quick Order goes to BC's New order for the newest prescription that has an open BC job and is not delivered.
+  const openJob = o?.prescriptions?.find((rx) => rx.bc.jobNo && !rx.deliveredAt)?.bc.jobNo ?? null;
 
   return (
     <>
@@ -95,7 +97,9 @@ export default function PatientChart() {
               {can('patients.write') && <Link className="pc-btn green" to={`/crm/add?patient=${p.id}&name=${who}&type=Email`}>✉ Send Message</Link>}
               {can('patients.write') && <Link className="pc-btn blue" to={`/crm/add?patient=${p.id}&name=${who}&type=Phone%20Call&followUp=7`}>＋ New Task</Link>}
               {can('audit.read') && <Link className="pc-btn red" to={`/audit?patient=${encodeURIComponent(p.mrn)}`}>↺ Audit History</Link>}
-              {can('orders.write') && <Link className="pc-btn orange" to={`/purchasing/new?patient=${p.id}`} title="New purchase order for this patient: goes to Business Central">⚡ Quick Order</Link>}
+              {can('orders.write') && (openJob
+                ? <Link className="pc-btn orange" to={purchasingLink(p.id, openJob, 'order')} title={`Order devices for the latest open prescription (BC job ${openJob})`}>⚡ Quick Order</Link>
+                : <Link className="pc-btn orange" to={`/purchasing/new?patient=${p.id}`} title="New purchase order for this patient: goes to Business Central">⚡ Quick Order</Link>)}
             </div>
           </section>
 
@@ -136,9 +140,7 @@ export default function PatientChart() {
                   {rx.deliveryAt && !rx.deliveredAt && <div className="pc-projected">Projected Delivery: {rx.deliveryAt.slice(0, 10)}</div>}
                   {rx.bc.jobNo && (
                     <div className="pc-order-bc">
-                      {!rx.deliveredAt && <OrderInBcButton jobNo={rx.bc.jobNo} />}
-                      {!rx.deliveredAt && <ScanToJobButton jobNo={rx.bc.jobNo} />}
-                      <PurchasingWorkspaceButton jobNo={rx.bc.jobNo} />
+                      <PurchasingActions patientId={p.id} jobNo={rx.bc.jobNo} open={!rx.deliveredAt} size="small" />
                       <BcPurchaseStatuses jobNo={rx.bc.jobNo} compact />
                       <BcJobItems jobNo={rx.bc.jobNo} />
                     </div>

@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router';
 import { postJson, useApi, usePolling } from '../api';
 import { Card, MessagePill, Status, StatusPill } from '../components';
 import { MESSAGE_LABEL, ORDER_FLOW, STATUS_LABEL, TYPE_LABEL, date, dateTime, money } from '../format';
-import { BcPurchaseStatuses, OrderInBcButton, PurchasingWorkspaceButton, ScanToJobButton } from '../BcPurchases';
+import { BcPurchaseStatuses, PurchasingActions } from '../BcPurchases';
 import { useSession } from '../session';
 import type { BcJob, Order, OrderType } from '../types';
 
@@ -92,6 +92,12 @@ export default function OrderDetail() {
           </div>
           {o.notes && <p className="notes">{o.notes}</p>}
         </div>
+        {o.erp.jobNo && (
+          <div className="pa-header">
+            <span className="muted small">Purchasing · BC job <span className="mono">{o.erp.jobNo}</span></span>
+            <PurchasingActions patientId={o.patientId} jobNo={o.erp.jobNo} open={!closed} />
+          </div>
+        )}
       </header>
 
       <ol className="stepper">
@@ -294,11 +300,7 @@ function BusinessCentral({ order, canRetry, onRetry }: { order: Order; canRetry:
           <div>
             <h4>The job in BC {job.data && <span className="pill">{job.data.status}</span>}</h4>
             {job.data?.status === 'Open' && (
-              <div className="pc-order-bc">
-                <OrderInBcButton jobNo={jobNo} />
-                <ScanToJobButton jobNo={jobNo} />
-                <PurchasingWorkspaceButton jobNo={jobNo} />
-              </div>
+              <PurchasingActions patientId={order.patientId} jobNo={jobNo} size="small" />
             )}
             <Status {...job} />
             {job.data && (

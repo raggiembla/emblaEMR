@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { Link, useSearchParams } from 'react-router';
 import { useApi } from './api';
 import { bcPage, resourceNo } from './bc';
 import { useSession } from './session';
@@ -13,74 +14,67 @@ export interface PurchaseStatus {
   status: string; requestNo: string; poNo: string | null; reason: string | null; acute: boolean;
 }
 
-export function OrderInBcButton({ jobNo }: { jobNo: string }) {
-  const { session, can } = useSession();
-  if (!can('orders.write')) return null;
-  return (
-    <a className="pc-btn orange" href={bcPage('purchase-request.html', { job: jobNo, resource: resourceNo(session.user.name) })}
-      target="_blank" rel="noreferrer" title={`Business Central's Purchase Request page for job ${jobNo}`}>
-      🛒 Order in BC ↗
-    </a>
-  );
-}
+// The purchasing pages (BC's Clinic Purchasing), by the key the EMR uses in links: /patients/:id/purchasing?job=&page=
+export const PURCHASING_PAGES = {
+  order: ['purchase-request.html', 'New order'],
+  consume: ['scan-to-job.html', 'Consume from stock'],
+  history: ['purchasing.html#history', 'Order history'],
+  job: ['purchasing.html#job', 'Job summary'],
+  devices: ['purchasing.html#devices', 'Received devices'],
+} as const;
+export type PurchasingPage = keyof typeof PURCHASING_PAGES;
 
-// UC-08: BC's Scan to Job page, for items taken from the clinic's shelf.
-export function ScanToJobButton({ jobNo }: { jobNo: string }) {
-  const { session, can } = useSession();
-  if (!can('orders.write')) return null;
-  return (
-    <a className="pc-btn blue" href={bcPage('scan-to-job.html', { job: jobNo, resource: resourceNo(session.user.name) })}
-      target="_blank" rel="noreferrer" title={`Business Central's Scan to Job page for job ${jobNo}: scan items from the shelf`}>
-      ▥ Scan to job ↗
-    </a>
-  );
-}
+/** Where an EMR button goes: the patient's Purchasing tab, on the job and page given. Stays inside the EMR. */
+export const purchasingLink = (patientId: string, jobNo: string, page: PurchasingPage) =>
+  `/patients/${patientId}/purchasing?job=${encodeURIComponent(jobNo)}&page=${page}`;
 
-// BC's Clinic Purchasing workspace (Order history, Job summary, Received devices), replacing the rest of the Purchase Module.
-export function PurchasingWorkspaceButton({ jobNo }: { jobNo: string }) {
-  const { session, can } = useSession();
-  if (!can('orders.write') && !can('billing.write')) return null;
+/** The purchasing actions for one prescription (its BC job), where the CPO works: the order page and the patient screen.
+ *  Replaces the three "↗" buttons that opened BC in a new window. Open job: order, consume, history; closed: history. */
+export function PurchasingActions({ patientId, jobNo, open = true, size = 'normal' }:
+  { patientId: string; jobNo: string; open?: boolean; size?: 'normal' | 'small' }) {
+  const { can } = useSession();
+  if (!can('orders.read')) return null;
+  const write = open && can('orders.write');
+  const small = size === 'small';
   return (
-    <a className="pc-btn" href={bcPage('purchasing.html', { job: jobNo, resource: resourceNo(session.user.name) })}
-      target="_blank" rel="noreferrer" title={`Business Central's Clinic Purchasing for job ${jobNo}: order history, job summary, received devices`}>
-      ☰ Orders &amp; devices ↗
-    </a>
+    <div className={`pa ${small ? 'pa-small' : ''}`}>
+      {write && <Link className="pa-btn primary" to={purchasingLink(patientId, jobNo, 'order')} title={`Order devices and components for BC job ${jobNo}`}>🛒 {small ? 'Order' : 'Order devices'}</Link>}
+      {write && <Link className="pa-btn" to={purchasingLink(patientId, jobNo, 'consume')} title="Take items from the clinic's shelf: scan them to the job">▥ {small ? 'From stock' : 'Consume from stock'}</Link>}
+      <Link className="pa-btn" to={purchasingLink(patientId, jobNo, 'history')} title="Order history, job summary and received devices">☰ {small ? 'Orders' : 'Orders & devices'}</Link>
+    </div>
   );
 }
 
 // The patient screen's Purchasing tab (1.12.2026): BC's Clinic Purchasing pages shown inside the EMR, for one of the
 // patient's BC jobs. The pages stay BC's (the selling point: no Purchase Module web app); the CPO just never leaves
-// the patient. embed=1 hides BC's brand line so the frame fits under the EMR's own header.
+// the patient. embed=1 hides BC's brand line so the frame fits under the EMR's own header. ?job= and ?page= in the
+// EMR's URL pick the job and page, so buttons elsewhere in the EMR can land here.
 export interface PurchasingJob { jobNo: string; label: string; delivered: boolean }
-
-const PURCHASING_PAGES = [
-  ['purchase-request.html', 'New order'],
-  ['scan-to-job.html', 'Consume from stock'],
-  ['purchasing.html#history', 'Order history'],
-  ['purchasing.html#job', 'Job summary'],
-  ['purchasing.html#devices', 'Received devices'],
-] as const;
 
 export function PurchasingFrame({ jobs }: { jobs: PurchasingJob[] }) {
   const { session } = useSession();
+  const [params, setParams] = useSearchParams();
   const first = jobs.find((j) => !j.delivered) ?? jobs[0];
-  const [jobNo, setJobNo] = useState(first?.jobNo ?? '');
-  const [page, setPage] = useState<string>(first && !first.delivered ? 'purchase-request.html' : 'purchasing.html#history');
   if (!jobs.length) return <p className="muted">No prescription of this patient has a Business Central job yet, so there is nothing to purchase against.</p>;
-  const job = jobs.some((j) => j.jobNo === jobNo) ? jobNo : first.jobNo;
-  const [file, hash] = page.split('#');
+  const wanted = params.get('job');
+  const job = jobs.some((j) => j.jobNo === wanted) ? wanted! : first.jobNo;
+  const delivered = jobs.find((j) => j.jobNo === job)?.delivered;
+  const p = params.get('page');
+  const page: PurchasingPage = p && p in PURCHASING_PAGES ? (p as PurchasingPage) : delivered ? 'history' : 'order';
+  const set = (k: string, v: string) => { const n = new URLSearchParams(params); n.set(k, v); setParams(n, { replace: true }); };
+  const [file, hash] = PURCHASING_PAGES[page][0].split('#');
   const src = bcPage(file, { job, resource: resourceNo(session.user.name), embed: '1' }) + (hash ? `#${hash}` : '');
   return (
     <div className="pf">
       <div className="pf-bar">
         <label>Prescription / BC job{' '}
-          <select value={job} onChange={(e) => setJobNo(e.target.value)}>
+          <select value={job} onChange={(e) => set('job', e.target.value)}>
             {jobs.map((j) => <option key={j.jobNo} value={j.jobNo}>{j.label} · {j.jobNo}{j.delivered ? ' (delivered)' : ''}</option>)}
           </select>
         </label>
         <span className="muted small">Start in</span>
-        <select value={page} onChange={(e) => setPage(e.target.value)}>
-          {PURCHASING_PAGES.map(([p, l]) => <option key={p} value={p}>{l}</option>)}
+        <select value={page} onChange={(e) => set('page', e.target.value)}>
+          {Object.entries(PURCHASING_PAGES).map(([k, [, l]]) => <option key={k} value={k}>{l}</option>)}
         </select>
         <a className="small" href={src.replace('embed=1', 'embed=0')} target="_blank" rel="noreferrer">Open in a new window ↗</a>
         <span className="pf-bc" title="These pages are Business Central's, not the EMR's">Business Central</span>
