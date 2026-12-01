@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { getJson } from './api';
 import { useSession } from './session';
+import { useSidebar } from './sidebar';
 import type { PatientSummary } from './types';
 
 // Nymbl mock-up: the search bar across the top of every page. Finds a patient of the signed-in clinic by name,
@@ -11,6 +12,7 @@ const GENDER: Record<string, string> = { F: 'F', M: 'M' };
 
 export default function TopBar() {
   const { can, session } = useSession();
+  const { collapsed, setCollapsed } = useSidebar();
   const navigate = useNavigate();
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<PatientSummary[] | null>(null);
@@ -50,6 +52,12 @@ export default function TopBar() {
 
   return (
     <header className="topbar">
+      <button type="button" className="sidebar-toggle" onClick={() => setCollapsed(!collapsed)}
+        title={collapsed ? 'Show the menu' : 'Hide the menu'} aria-label={collapsed ? 'Show the menu' : 'Hide the menu'} aria-pressed={!collapsed}>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="2" /><path d={collapsed ? 'M9 4v16M13 10l2 2-2 2' : 'M9 4v16M15 10l-2 2 2 2'} />
+        </svg>
+      </button>
       {can('patients.read') && (
         <div className="topsearch" ref={box}>
           <span className="topsearch-icon" aria-hidden="true">⌕</span>

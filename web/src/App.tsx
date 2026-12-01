@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { SidebarContext, useSidebar } from './sidebar';
 import { NavLink, Route, Routes, useLocation } from 'react-router';
 import PrescriptionSummary from './pages/PrescriptionSummary';
 import LmnDashboard from './pages/LmnDashboard';
@@ -38,10 +39,16 @@ export default function App() {
   );
 }
 
+// The sidebar can be folded to an icon rail (more room for wide pages such as Purchasing). Remembered per browser.
+const SIDEBAR_KEY = 'emblaemr.sidebarCollapsed';
+
 function Shell() {
   const { can } = useSession();
+  const [collapsed, setCollapsedState] = useState(() => { try { return localStorage.getItem(SIDEBAR_KEY) === '1'; } catch { return false; } });
+  const setCollapsed = (v: boolean) => { setCollapsedState(v); try { localStorage.setItem(SIDEBAR_KEY, v ? '1' : '0'); } catch { /* private mode */ } };
   return (
-    <div className="shell">
+    <SidebarContext.Provider value={{ collapsed, setCollapsed }}>
+    <div className={`shell${collapsed ? ' collapsed' : ''}`}>
       <aside className="sidebar">
         <div className="brand">
           embla<span>EMR</span>
@@ -182,6 +189,7 @@ function Shell() {
         </Routes>
       </main>
     </div>
+    </SidebarContext.Provider>
   );
 }
 
@@ -209,9 +217,12 @@ function NavGroup({ icon, label, paths, defaultOpen = false, children }: {
   const { pathname } = useLocation();
   const here = paths.some((p) => (p === '/' ? pathname === '/' : pathname.startsWith(p)));
   const [open, setOpen] = useState(defaultOpen || here);
+  const { collapsed, setCollapsed } = useSidebar();
+  // On the icon rail, an icon opens the sidebar on its group.
+  const click = () => { if (collapsed) { setCollapsed(false); setOpen(true); } else setOpen(!open); };
   return (
     <div className={`nav-group${open ? ' open' : ''}${here ? ' here' : ''}`}>
-      <button className="nav-group-head" onClick={() => setOpen(!open)} aria-expanded={open}>
+      <button className="nav-group-head" onClick={click} aria-expanded={open} title={collapsed ? label : undefined}>
         <span>{label}</span>
         <span className="nav-chevron">{open ? '▾' : '▸'}</span>
         <span className="nav-icon">{icon}</span>
