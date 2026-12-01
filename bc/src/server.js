@@ -839,31 +839,107 @@ app.get('/purchase/purchaseStatuses', route((req) => {
 // with an adjustable qty, and Submit posts them to the job (job journal, all lines or none). Used for items taken from
 // the clinic's shelf; ordered items reach the job through purchasing. The EMR reads the result through GetItemJobs.
 
-function scanLookup(code, location) {
-  const ref = db.prepare('SELECT * FROM item_references WHERE reference_no = ?').get(code);
-  const item = db.prepare('SELECT * FROM items WHERE no = ?').get(ref?.item_no ?? code.toUpperCase());
-  if (!item) throw new HttpError(404, `Item does not exist: no item or barcode "${code}" in BC`, 'ITEM_NOT_FOUND');
+/**
+ * GS1 element strings, as on real O&P labels (GS1-128 or GS1 DataMatrix). Supported AIs: (01) GTIN-14, (17) expiry
+ * YYMMDD, (10) batch/lot, (21) serial. Two forms:
+ *   human-readable  (01)05690892004818(17)271231(10)L2611-04
+ *   raw from a scanner  ]C1 / ]d2 / ]Q3 prefix (optional), variable fields ended by the GS character (\x1d) or the end
+ * Returns null if the code is not GS1 (a plain EAN-13 or item no.).
+ */
+const GS = '\x1d';
+const GS1_FIXED = { '01': 14, '17': 6 };
+const GS1_VARIABLE = { '10': 20, '21': 20 };
+function parseGs1(code) {
+  const out = {};
+  if (code.startsWith('(')) {
+    const re = /\((\d{2})\)([^(]*)/g;
+    let m; let seen = 0;
+    while ((m = re.exec(code))) { out[m[1]] = m[2].trim(); seen += m[0].length; }
+    if (seen !== code.length) throw new HttpError(400, `Not a valid GS1 barcode: "${code}"`, 'GS1_INVALID');
+  } else {
+    let s = code.replace(/^\][A-Za-z]\d/, '');
+    if (s === code && !code.includes(GS)) return null; // no symbology prefix and no GS: not GS1
+    while (s.length) {
+      if (s[0] === GS) { s = s.slice(1); continue; }
+      const ai = s.slice(0, 2);
+      if (GS1_FIXED[ai]) { out[ai] = s.slice(2, 2 + GS1_FIXED[ai]); s = s.slice(2 + GS1_FIXED[ai]); continue; }
+      if (GS1_VARIABLE[ai]) {
+        const end = s.indexOf(GS, 2);
+        out[ai] = s.slice(2, end < 0 ? undefined : end).slice(0, GS1_VARIABLE[ai]);
+        s = end < 0 ? '' : s.slice(end + 1);
+        continue;
+      }
+      throw new HttpError(400, `Unsupported GS1 application identifier (${ai}) in "${code.replace(GS, '<GS>')}"`, 'GS1_INVALID');
+    }
+  }
+  if (!out['01'] || !/^\d{14}$/.test(out['01'])) throw new HttpError(400, 'GS1 barcode without a valid GTIN (01)', 'GS1_INVALID');
+  if (out['17'] && !/^\d{6}$/.test(out['17'])) throw new HttpError(400, 'GS1 expiry date (17) must be YYMMDD', 'GS1_INVALID');
   return {
-    barcode: ref?.reference_no ?? null, itemNo: item.no, description: item.description, tracking: item.tracking ?? 'none',
+    gtin: out['01'], lotNo: out['10'] || null, serialNo: out['21'] || null,
+    // YYMMDD, day 00 = last day of the month (GS1 rule); 20xx is enough here.
+    expiry: out['17'] ? (() => {
+      const [y, m, d] = [Number(out['17'].slice(0, 2)), Number(out['17'].slice(2, 4)), Number(out['17'].slice(4, 6))];
+      const day = d || new Date(Date.UTC(2000 + y, m, 0)).getUTCDate();
+      return `20${out['17'].slice(0, 2)}-${out['17'].slice(2, 4)}-${String(day).padStart(2, '0')}`;
+    })() : null,
+  };
+}
+
+/** Human-readable GS1 string for an item, used for the test labels: GTIN-14 = '0' + EAN-13. */
+const gs1Label = (ean13, { lotNo, serialNo, expiry } = {}) =>
+  `(01)0${ean13}${expiry ? `(17)${expiry}` : ''}${lotNo ? `(10)${lotNo}` : ''}${serialNo ? `(21)${serialNo}` : ''}`;
+
+function scanLookup(code, location) {
+  const gs1 = parseGs1(code);
+  // GTIN-14 with leading 0 = the EAN-13 in Item References.
+  const refNo = gs1 ? gs1.gtin.replace(/^0/, '') : code;
+  const ref = db.prepare('SELECT * FROM item_references WHERE reference_no = ?').get(refNo);
+  const item = db.prepare('SELECT * FROM items WHERE no = ?').get(ref?.item_no ?? (gs1 ? '' : code.toUpperCase()));
+  if (!item) throw new HttpError(404, `Item does not exist: no item or barcode "${gs1 ? gs1.gtin : code}" in BC`, 'ITEM_NOT_FOUND');
+  const tracking = item.tracking ?? 'none';
+  if (gs1?.expiry && gs1.expiry < now().slice(0, 10)) {
+    throw new HttpError(409, `${item.no}${gs1.lotNo ? ` lot ${gs1.lotNo}` : ''} expired on ${gs1.expiry}: do not use it`, 'EXPIRED');
+  }
+  return {
+    barcode: ref?.reference_no ?? null, itemNo: item.no, description: item.description, tracking,
     uom: ref?.uom ?? 'PCS', unitCost: unitCostOf(item), vendor: vendorFor(item),
     stock: db.prepare('SELECT qty FROM item_stock WHERE item_no = ? AND location = ?').get(item.no, location)?.qty ?? 0,
+    // What the label already carried: the page then skips the lot/serial window.
+    gs1: gs1 ? { lotNo: tracking === 'lot' ? gs1.lotNo : null, serialNo: tracking === 'serial' ? gs1.serialNo : null, expiry: gs1.expiry } : null,
   };
 }
 
 // Validate barcode: by barcode or item no.
 app.get('/purchasing/scan/lookup', route((req) => {
-  const code = String(req.query.barcode ?? '').trim();
+  // Not trim(): the GS characters inside a raw GS1 string must survive; only leading space and a trailing newline go.
+  const code = String(req.query.barcode ?? '').replace(/^\s+|[\r\n]+$/g, '');
   if (!code) throw new HttpError(400, 'barcode is required');
   return scanLookup(code, String(req.query.location ?? 'MAIN'));
 }));
 
 // Simulation helper for the page: barcodes to "scan" by clicking (a real clinic has a scanner and labels).
-app.get('/purchasing/scan/testBarcodes', route((req) =>
-  db.prepare(
+// Each item also gets a GS1 label: lot items with a lot and an expiry date, serial items with a serial no. not yet
+// posted to any job (so every click scans a new unit).
+app.get('/purchasing/scan/testBarcodes', route((req) => {
+  const rows = db.prepare(
     `SELECT r.reference_no AS barcode, i.no AS itemNo, i.description, i.tracking,
             COALESCE((SELECT qty FROM item_stock WHERE item_no = i.no AND location = ?), 0) AS stock
      FROM item_references r JOIN items i ON i.no = r.item_no ORDER BY i.no`,
-  ).all(String(req.query.location ?? 'MAIN'))));
+  ).all(String(req.query.location ?? 'MAIN'));
+  const used = db.prepare('SELECT 1 FROM job_ledger_entries WHERE item_no = ? AND serial_no = ?');
+  return rows.map((r) => {
+    if (r.tracking === 'lot') {
+      const lotNo = `L${r.itemNo.replace(/\D/g, '')}-${new Date().getUTCFullYear() % 100}11`;
+      return { ...r, gs1: gs1Label(r.barcode, { expiry: '281231', lotNo }), gs1Expired: gs1Label(r.barcode, { expiry: '250630', lotNo: `${lotNo}X` }) };
+    }
+    if (r.tracking === 'serial') {
+      let n = 1001;
+      while (used.get(r.itemNo, `SN${r.itemNo.replace(/\D/g, '')}${n}`)) n++;
+      return { ...r, gs1: gs1Label(r.barcode, { serialNo: `SN${r.itemNo.replace(/\D/g, '')}${n}` }) };
+    }
+    return { ...r, gs1: gs1Label(r.barcode) };
+  });
+}));
 
 // Submit: post the queued lines to the job. Every line is checked first; one bad line stops the whole posting.
 app.post('/purchasing/scan/post', route((req) => {

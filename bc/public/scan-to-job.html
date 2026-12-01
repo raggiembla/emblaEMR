@@ -43,7 +43,8 @@
     <details class="fasttab" open>
       <summary>Scan</summary>
       <div class="ft-body">
-        <p class="hint">Scan the item's barcode (or type the item no.) and press Enter. Items with lot or serial tracking ask for it next.</p>
+        <p class="hint">Scan the item's barcode (or type the item no.) and press Enter. A GS1 label brings its lot or serial no. along;
+          with a plain barcode, items with lot or serial tracking ask for it next.</p>
         <div class="scanbox">
           <input id="scan" autocomplete="off" placeholder="Scan barcode…" autofocus>
           <button class="act" id="scanBtn">Validate</button>
@@ -79,9 +80,11 @@
     <details class="fasttab">
       <summary>Test barcodes (simulation only)</summary>
       <div class="ft-body">
-        <p class="hint">A clinic has a scanner and labels on the shelf. Here, click a barcode to "scan" it.</p>
+        <p class="hint">A clinic has a scanner and labels on the shelf. Here, click a code to "scan" it. <b>EAN-13</b> says only which
+          item it is, so BC asks for the lot or serial no. <b>GS1</b> (as on real O&amp;P labels: GTIN (01), expiry (17), lot (10),
+          serial (21)) carries them, so the line is added at once. The expired label shows BC refusing an expired lot.</p>
         <div class="tablewrap"><table>
-          <thead><tr><th>Barcode</th><th>Item</th><th>Tracking</th><th class="num">In stock here</th></tr></thead>
+          <thead><tr><th>EAN-13</th><th>GS1 label</th><th>Item</th><th>Tracking</th><th class="num">In stock here</th></tr></thead>
           <tbody id="codes"></tbody>
         </table></div>
       </div>
@@ -124,6 +127,15 @@
       $('scan').value = '';
       const r = await api(`/purchasing/scan/lookup?barcode=${encodeURIComponent(code)}&location=${encodeURIComponent(location_())}`);
       if (!r.ok) { say(r.error); $('scan').focus(); return; }
+      // A GS1 label carries the lot or serial no. itself: no window needed.
+      const fromLabel = r.tracking === 'serial' ? r.gs1?.serialNo : r.tracking === 'lot' ? r.gs1?.lotNo : null;
+      if (fromLabel) {
+        if (r.tracking === 'serial' && lines.some((l) => l.item.itemNo === r.itemNo && l.serialNo === fromLabel)) {
+          say(`Serial no. ${fromLabel} is already in the lines.`); $('scan').focus(); return;
+        }
+        addLine(r, r.tracking === 'serial' ? { serialNo: fromLabel } : { lotNo: fromLabel, expiry: r.gs1.expiry });
+        return;
+      }
       if (r.tracking === 'serial' || r.tracking === 'lot') {
         pending = r;
         $('trkItem').textContent = `${r.itemNo} · ${r.description}`;
@@ -138,12 +150,13 @@
       addLine(r, {});
     }
 
-    function addLine(item, { serialNo = null, lotNo = null }) {
+    function addLine(item, { serialNo = null, lotNo = null, expiry = null }) {
       // Same item, same lot (or untracked): add to the line's qty. Serial: always a new line.
       const same = item.tracking !== 'serial' && lines.find((l) => l.item.itemNo === item.itemNo && l.lotNo === lotNo);
       if (same) same.qty += 1;
-      else lines.push({ item, qty: 1, serialNo, lotNo });
-      say(`${item.itemNo} added${serialNo ? `, serial ${serialNo}` : lotNo ? `, lot ${lotNo}` : ''}.`, true);
+      else lines.push({ item, qty: 1, serialNo, lotNo, expiry });
+      const gs1 = item.gs1 ? ' (from the GS1 label)' : '';
+      say(`${item.itemNo} added${serialNo ? `, serial ${serialNo}` : lotNo ? `, lot ${lotNo}${expiry ? `, expires ${expiry}` : ''}` : ''}${gs1}.`, true);
       renderLines(same ? lines.indexOf(same) : lines.length - 1);
       $('scan').focus();
     }
@@ -173,7 +186,8 @@
         const rm = el('button', '✕', 'act'); rm.title = 'Remove';
         rm.onclick = () => { lines.splice(i, 1); renderLines(); };
         const a = el('td'); a.append(rm);
-        tr.append(el('td', l.item.itemNo), el('td', l.item.description), el('td', l.serialNo ?? (l.lotNo ? `Lot ${l.lotNo}` : '–')), q,
+        tr.append(el('td', l.item.itemNo), el('td', l.item.description),
+          el('td', l.serialNo ?? (l.lotNo ? `Lot ${l.lotNo}${l.expiry ? ` · exp. ${l.expiry}` : ''}` : '–')), q,
           el('td', String(l.item.stock), `num ${l.item.stock <= 0 ? 'err' : ''}`), el('td', money(l.item.unitCost), 'num'), a);
         return tr;
       });
@@ -196,10 +210,12 @@
       const codes = await getJson(`/purchasing/scan/testBarcodes?location=${encodeURIComponent(location_())}`);
       $('codes').replaceChildren(...codes.map((c) => {
         const tr = document.createElement('tr');
-        const b = el('button', c.barcode, 'code mono');
-        b.onclick = () => scan(c.barcode);
-        const td = el('td'); td.append(b);
-        tr.append(td, el('td', `${c.itemNo} · ${c.description}`), el('td', c.tracking), el('td', String(c.stock), `num ${c.stock <= 0 ? 'err' : ''}`));
+        const codeButton = (code, title) => { const b = el('button', code, 'code mono'); b.title = title; b.onclick = () => scan(code); return b; };
+        const td = el('td'); td.append(codeButton(c.barcode, 'Plain EAN-13: item only'));
+        const g = el('td');
+        g.append(codeButton(c.gs1, 'GS1: item + lot/serial + expiry'));
+        if (c.gs1Expired) { g.append(el('br')); const x = codeButton(c.gs1Expired, 'GS1 label with an expired lot'); x.style.opacity = '.7'; g.append(x, el('span', ' expired', 'small err')); }
+        tr.append(td, g, el('td', `${c.itemNo} · ${c.description}`), el('td', c.tracking), el('td', String(c.stock), `num ${c.stock <= 0 ? 'err' : ''}`));
         return tr;
       }));
     }
