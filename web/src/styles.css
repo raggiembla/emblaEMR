@@ -113,6 +113,9 @@ input, select { font: inherit; padding: 0.45rem 0.65rem; border: 1px solid var(-
 .nav-subgroup-items a { font-size: 0.85rem !important; padding: 0.3rem 0.75rem !important; line-height: 1.25; }
 .nav-bc { font-size: 0.62rem; font-weight: 700; background: rgba(255, 255, 255, 0.2); border-radius: 3px; padding: 0 0.25rem; margin-left: 0.2rem; }
 .nav-soon { font-size: 0.92rem; padding: 0.4rem 0.75rem; opacity: 0.45; cursor: default; }
+.nav-bc { font-size: 0.55rem; font-weight: 700; color: #7ee2a8; margin-left: 0.15rem; }
+.pick-bar { display: flex; gap: 0.8rem; align-items: center; margin: 0.6rem 0 0.8rem; flex-wrap: wrap; }
+.pick-bar input { flex: 1 1 320px; max-width: 520px; padding: 0.45rem 0.6rem; }
 /* Nymbl mock-up: Prescription Summary */
 .quick-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; }
 .quick-head h3 { margin: 0; }

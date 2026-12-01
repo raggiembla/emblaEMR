@@ -14,6 +14,7 @@ import HcpcsTree from './pages/HcpcsTree';
 import { FormBank, FormEditor, QuestionBank } from './pages/Questionnaire';
 import { BC_URL } from './bc';
 import { PurchaseOrderList, PurchaseOrderView, Vendors } from './pages/purchasing/PurchaseOrders';
+import { ClinicOrderHistory, NewOrderPickPrescription } from './pages/purchasing/ClinicPurchasing';
 import Dashboard from './pages/Dashboard';
 import PatientList from './pages/PatientList';
 import PatientChart from './pages/PatientChart';
@@ -73,10 +74,16 @@ function Shell() {
           )}
           {can('orders.read') && (
             <NavGroup icon={ICON.purchasing} label="Purchasing" paths={['/purchasing']}>
+              {/* Business Central's Clinic Purchasing (the BC option). */}
+              <NavLink to="/purchasing/clinic" title="Every purchase line in the clinic, from Business Central">Clinic Order History <sup className="nav-bc">BC</sup></NavLink>
+              {can('orders.write') && <NavLink to="/purchasing/order" title="Pick a prescription, then order in Business Central">New Order <sup className="nav-bc">BC</sup></NavLink>}
               <span className="nav-soon" title="Not in the mock-up yet">Shop Retail Suppliers</span>
-              <NavLink to="/purchasing/orders">All Purchase Orders</NavLink>
-              {can('orders.write') && <NavLink to="/purchasing/new">New Purchase Order</NavLink>}
-              <NavLink to="/purchasing/vendors">Vendors</NavLink>
+              {/* The EMR's own purchase orders (UC-05): the Nymbl option, kept to show both side by side. */}
+              <NavSub label="EMR purchase orders (Nymbl option)" paths={['/purchasing/orders', '/purchasing/new', '/purchasing/vendors']}>
+                <NavLink to="/purchasing/orders">All Purchase Orders</NavLink>
+                {can('orders.write') && <NavLink to="/purchasing/new">New Purchase Order</NavLink>}
+                <NavLink to="/purchasing/vendors">Vendors</NavLink>
+              </NavSub>
             </NavGroup>
           )}
           {can('patients.read') && (
@@ -153,6 +160,8 @@ function Shell() {
           <Route path="/appointments" element={<Appointments key="list" view="list" />} />
           <Route path="/appointments/calendar" element={<Appointments key="calendar" view="calendar" />} />
           <Route path="/billing/claims" element={<Claims />} />
+          <Route path="/purchasing/clinic" element={<ClinicOrderHistory />} />
+          <Route path="/purchasing/order" element={<NewOrderPickPrescription />} />
           <Route path="/purchasing/orders" element={<PurchaseOrderList />} />
           <Route path="/purchasing/orders/:id" element={<PurchaseOrderView />} />
           <Route path="/purchasing/new" element={<NewPurchaseOrder />} />

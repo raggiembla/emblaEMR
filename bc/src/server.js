@@ -785,9 +785,28 @@ app.post('/purchasing/requests', route((req) => {
 //   scope=all      every line in the clinic (latest 500)
 // "Delayed" (a PM status) is derived: ordered, not received, and the expected date (promised, else requested) passed.
 app.get('/purchasing/workspace', route((req) => {
-  const job = getJob(String(req.query.job ?? ''));
-  const scope = ['job', 'patient', 'all'].includes(req.query.scope) ? req.query.scope : 'patient';
+  // Without a job: the clinic's whole order history (the EMR's sidebar Purchasing → Clinic order history).
+  const clinicOnly = !req.query.job;
+  const job = clinicOnly ? null : getJob(String(req.query.job));
+  const scope = clinicOnly ? 'all' : ['job', 'patient', 'all'].includes(req.query.scope) ? req.query.scope : 'patient';
   const today = new Date().toISOString().slice(0, 10);
+  if (clinicOnly) {
+    const lines = requestLines().slice(0, 500).map((l) => {
+      const expected = l.promisedDate ?? l.requestedDate;
+      const delayed = l.status === 'Ordered' && !!expected && expected < today;
+      return { ...l, expectedDate: expected, delayed, displayStatus: delayed ? 'Delayed' : l.status };
+    });
+    const jobNos = [...new Set(lines.map((l) => l.jobNo))];
+    const jobs = jobNos.map((no) => db.prepare('SELECT * FROM jobs WHERE no = ?').get(no)).filter(Boolean);
+    return {
+      today, scope, job: null,
+      jobs: jobs.map((j) => ({ no: j.no, description: j.description, status: j.status, createdAt: j.created_at,
+        location: j.clinic_code ?? 'MAIN', caseNo: j.emr_case_no ?? null, patientId: j.emr_patient_id ?? null,
+        customerName: db.prepare('SELECT name FROM customers WHERE no = ?').get(j.customer_no)?.name ?? null })),
+      resources: db.prepare('SELECT no, name FROM resources ORDER BY no').all(),
+      lines, usage: [],
+    };
+  }
   const patientJobs = job.emr_patient_id
     ? db.prepare('SELECT * FROM jobs WHERE emr_patient_id = ? ORDER BY created_at DESC').all(job.emr_patient_id)
     : [job];

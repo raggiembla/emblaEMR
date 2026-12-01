@@ -86,7 +86,9 @@
   </main>
 
   <script type="module">
-    import { BASE, jobNo, resourceNo, renderShell, setActive, setCount } from './purchasing-shell.js';
+    import { BASE, embed, jobNo, resourceNo, renderShell, setActive, setCount } from './purchasing-shell.js';
+    // No job: the clinic's whole order history (EMR sidebar → Purchasing → Clinic order history). Only that view works.
+    const clinicMode = !jobNo;
     const $ = (id) => document.getElementById(id);
     const el = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text ?? '', className: cls ?? '' });
     const money = (n) => (n ?? 0).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
@@ -103,12 +105,13 @@
     $('returnsLink').href = RETURNS_URL;
 
     async function load() {
-      const r = await fetch(`${BASE}/purchasing/workspace?job=${encodeURIComponent(jobNo)}&scope=${state.scope}`);
+      const r = await fetch(`${BASE}/purchasing/workspace?${clinicMode ? 'scope=all' : `job=${encodeURIComponent(jobNo)}&scope=${state.scope}`}`);
       const body = await r.json();
       if (!r.ok) { fail(body.error ?? `Error ${r.status}`); return; }
       state.data = body;
       for (const l of body.lines) l.deliveredDate = d10(l.receivedAt);
-      document.title = `${body.job.no} · Clinic Purchasing`;
+      document.title = `${body.job?.no ?? 'Clinic orders'} · Clinic Purchasing`;
+      if (clinicMode) $('scope').style.display = 'none';
       fillFilters(); renderAll();
     }
 
@@ -171,7 +174,12 @@
       const status = el('td'); status.append(pill(l.displayStatus));
       const expected = el('td', l.expectedDate ?? '');
       if (l.delayed) expected.style.color = 'var(--bad)';
-      tr.append(el('td', l.jobNo, 'mono'), item, status, el('td', l.itemNo, 'mono opt'), el('td', l.vendor),
+      const jobCell = el('td', l.jobNo, 'mono');
+      if (clinicMode) {
+        const who = state.data.jobs.find((j) => j.no === l.jobNo)?.customerName;
+        if (who) jobCell.append(el('span', who, 'tag'));
+      }
+      tr.append(jobCell, item, status, el('td', l.itemNo, 'mono opt'), el('td', l.vendor),
         el('td', String(l.quantity), 'num'), el('td', money(l.lineAmount), 'num'),
         el('td', l.requestedDate ?? '', 'opt'), expected, el('td', l.deliveredDate), el('td', resName(l.resourceNo), 'opt'));
       tr.onclick = () => { state.selected = state.selected === l.id ? null : l.id; renderHistory(); };
@@ -229,6 +237,13 @@
         tl.append(li);
       }
       const body = el('div', '', 'body');
+      // Inside the EMR (clinic view): go to this line's patient. The EMR does the navigation; BC only asks.
+      if (clinicMode && embed && l.patientId) {
+        const go = el('button', 'Open in the patient\'s purchasing →', 'btn primary');
+        go.style.marginBottom = '12px';
+        go.onclick = () => parent.postMessage({ type: 'emblaemr:open-purchasing', patientId: l.patientId, jobNo: l.jobNo, page: 'history', line: l.id }, '*');
+        body.append(go);
+      }
       body.append(kv, tl);
       if (l.reason && l.status === 'On Hold') body.append(el('div', `On hold: ${l.reason}`, 'reason'));
       if (l.delayed) body.append(el('div', `Delayed: expected ${l.expectedDate}, not received. Ask the vendor or Procurement.`, 'reason'));
@@ -320,10 +335,10 @@
 
     const emptyRow = (n, text) => { const tr = el('tr'); const td = el('td', text, 'empty'); td.colSpan = n; tr.append(td); return tr; };
 
-    function renderAll() { renderHistory(); renderJob(); renderDevices(); }
+    function renderAll() { renderHistory(); if (!clinicMode) { renderJob(); renderDevices(); } }
 
     function show() {
-      const view = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'history';
+      const view = !clinicMode && VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'history';
       setActive(view);
       for (const v of VIEWS) $(`v-${v}`).hidden = v !== view;
       if (state.data && view === 'history') renderHistory();
@@ -346,7 +361,7 @@
     addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.selected) { state.selected = null; renderHistory(); } });
     addEventListener('hashchange', show);
 
-    const ctx = await renderShell(VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'history');
+    const ctx = await renderShell(!clinicMode && VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'history', { clinic: true });
     show();
     if (ctx.error) fail(ctx.error); else load();
     void resourceNo;

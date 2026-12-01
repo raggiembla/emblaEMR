@@ -63,7 +63,8 @@ export function PurchasingFrame({ jobs }: { jobs: PurchasingJob[] }) {
   const page: PurchasingPage = p && p in PURCHASING_PAGES ? (p as PurchasingPage) : delivered ? 'history' : 'order';
   const set = (k: string, v: string) => { const n = new URLSearchParams(params); n.set(k, v); setParams(n, { replace: true }); };
   const [file, hash] = PURCHASING_PAGES[page][0].split('#');
-  const src = bcPage(file, { job, resource: resourceNo(session.user.name), embed: '1' }) + (hash ? `#${hash}` : '');
+  const line = params.get('line'); // a purchase line to open in Order history (from the clinic's list)
+  const src = bcPage(file, { job, resource: resourceNo(session.user.name), embed: '1', ...(line ? { line } : {}) }) + (hash ? `#${hash}` : '');
   return (
     <div className="pf">
       <div className="pf-bar">

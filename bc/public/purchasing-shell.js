@@ -36,8 +36,9 @@ export function setCount(key, n) {
   if (s) s.textContent = n ? String(n) : '';
 }
 
-/** Renders the header and returns the job context ({ job, deliveryTo, resources }) or { error }. */
-export async function renderShell(active) {
+/** Renders the header and returns the job context ({ job, deliveryTo, resources }) or { error }.
+ *  clinic: true (Order history only) allows no job: the whole clinic's orders; the job-bound tabs are greyed. */
+export async function renderShell(active, { clinic = false } = {}) {
   document.body.classList.toggle('embed', embed);
   const header = el('header', '', 'shell');
   const bar = el('div', '', 'bar');
@@ -47,7 +48,14 @@ export async function renderShell(active) {
   bar.append(brand, ctx);
   const nav = el('nav', '', 'tabs');
   nav.setAttribute('role', 'tablist');
+  const clinicMode = clinic && !jobNo;
   for (const [key, label, page] of TABS) {
+    if (clinicMode && key !== 'history') {
+      const s = el('span', label, 'tab off');
+      s.title = 'Open from a patient or a prescription: this needs a job';
+      nav.append(s);
+      continue;
+    }
     const a = el('a', label, 'tab');
     a.href = link(page);
     a.dataset.key = key;
@@ -58,12 +66,16 @@ export async function renderShell(active) {
   header.append(bar, nav);
   document.body.prepend(header);
   setActive(active);
+  const chip = (k, v, title) => { const c = el('span', '', 'chip'); c.title = title ?? ''; c.append(el('i', k), el('b', v)); return c; };
+  if (clinicMode) {
+    ctx.append(chip('Clinic', 'All orders', 'Every purchase line in the clinic; open one to go to its patient'));
+    return { clinic: true };
+  }
   if (!jobNo) return { error: 'Open this page from the EMR: it needs ?job=<BC job no.>' };
   const r = await fetch(`${BASE}/purchasing/request/context?job=${encodeURIComponent(jobNo)}`);
   const body = await r.json();
   if (!r.ok) return { error: body.error ?? `Error ${r.status}` };
   const { job, resources } = body;
-  const chip = (k, v, title) => { const c = el('span', '', 'chip'); c.title = title ?? ''; c.append(el('i', k), el('b', v)); return c; };
   const cpo = resources.find((x) => x.no === resourceNo)?.name ?? resourceNo;
   ctx.append(
     chip('Job', job.no, `${job.description ?? ''} · ${job.status}`),
