@@ -681,7 +681,14 @@ function itemFromCatalog(entryNo) {
   const c = db.prepare('SELECT * FROM catalog_items WHERE entry_no = ?').get(entryNo ?? '');
   if (!c) throw new HttpError(400, `Catalog item ${entryNo} does not exist`);
   if (c.item_no) return c.item_no;
-  const no = c.source === 'profisee' ? `PFI-${c.profisee_code.replace(/\|/g, '-')}` : `NSI-${c.entry_no.slice(3)}`;
+  // A Profisee entry becomes the clinic's NAV/BC item no. ("clinic NAV Code", e.g. 3100000097) when it has one.
+  let no = `NSI-${c.entry_no.slice(3)}`;
+  if (c.source === 'profisee') {
+    const raw = db.prepare('SELECT data FROM profisee_items WHERE code = ?').get(c.profisee_code);
+    const nav = raw ? JSON.parse(raw.data)['clinic NAV Code'] : null;
+    const free = nav && !db.prepare('SELECT 1 FROM items WHERE no = ?').get(String(nav));
+    no = free ? String(nav) : `PFI-${c.profisee_code.replace(/\|/g, '-')}`;
+  }
   db.prepare(
     `INSERT INTO items (no, description, item_category, order_type, hcpcs, unit_price, tracking, reorder_point, reorder_qty, vendor_item_no, vendor)
      VALUES (?, ?, ?, ?, ?, ?, ?, -1, 1, ?, ?)`,
