@@ -27,6 +27,7 @@
             <div class="search"><input id="q" type="search" placeholder="Item no., description, vendor item no. or HCPCS" autofocus></div>
             <select class="f" id="vendor"><option value="">All vendors</option></select>
             <button class="btn ghost" id="reload">↻ Refresh</button>
+            <span class="count" id="found"></span>
           </div>
           <div class="tablewrap" style="max-height: calc(100vh - 360px)"><table class="plain">
             <thead><tr><th>No.</th><th>Description</th><th>Vendor</th><th>HCPCS</th><th class="num">Unit cost</th><th class="num">In stock</th><th></th></tr></thead>
@@ -120,6 +121,8 @@
         return tr;
       });
       $('results').replaceChildren(...(rows.length ? rows : [emptyRow(7, 'No items match')]));
+      const total = r.total ?? r.rows.length;
+      $('found').textContent = `${total.toLocaleString('en-US')} found${total > rows.length ? ` · showing ${rows.length}, refine the search` : ''}`;
     }
 
     function renderBasket(flashKey) {

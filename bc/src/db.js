@@ -229,6 +229,8 @@ export function openDb() {
   if (!catCols.includes('vendor_unit_cost')) db.exec('ALTER TABLE catalog_items ADD COLUMN vendor_unit_cost REAL');
   if (!catCols.includes('uom')) db.exec('ALTER TABLE catalog_items ADD COLUMN uom TEXT');
   if (!catCols.includes('profisee_code')) db.exec('ALTER TABLE catalog_items ADD COLUMN profisee_code TEXT');
+  // An item created from a catalog entry keeps the catalog's vendor (e.g. Ossur Americas Inc), not a made-up one.
+  if (!db.prepare('PRAGMA table_info(items)').all().some((c) => c.name === 'vendor')) db.exec('ALTER TABLE items ADD COLUMN vendor TEXT');
   db.exec('CREATE TABLE IF NOT EXISTS profisee_items (code TEXT PRIMARY KEY, data TEXT NOT NULL, page TEXT, synced_at TEXT NOT NULL)');
 
   // UC-08 Scan items to a job (1.12.2026, Jakob's "Process flow for scanning of Items"). BC's standard Item References

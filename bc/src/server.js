@@ -444,7 +444,8 @@ const VENDORS = {
   orthosis: { name: 'Contoso Orthotics', phone: '(508) 555-0120', manufacturer: 'Contoso Orthotics' },
 };
 const vendorOf = (item) => VENDORS[item.order_type] ?? VENDORS.orthosis;
-const vendorFor = (item) => vendorOf(item).name;
+// An item made from a catalog entry carries its real vendor (items.vendor, or item_vendor in joined rows).
+const vendorFor = (item) => item.item_vendor ?? item.vendor ?? vendorOf(item).name;
 const unitCostOf = (item) => round(item.unit_price * 0.55);
 
 const poJson = (p) => ({
@@ -660,7 +661,7 @@ const requestLineJson = (l) => ({
 
 const REQUEST_LINES_SQL = `
   SELECT l.*, r.job_no, r.resource_no, r.patient_id, r.location, r.delivery_to, r.delivery_note, r.requested_date, r.acute,
-         r.ordered_on_website, i.description, i.vendor_item_no, i.order_type,
+         r.ordered_on_website, i.description, i.vendor_item_no, i.order_type, i.vendor AS item_vendor,
          p.status AS po_status, p.promised_date, p.received_at, p.sent_to_vendor, p.created_at AS po_created_at
   FROM purchase_request_lines l JOIN purchase_requests r ON r.no = l.request_no
   LEFT JOIN items i ON i.no = l.item_no LEFT JOIN purchase_orders p ON p.no = l.po_no`;
@@ -682,9 +683,10 @@ function itemFromCatalog(entryNo) {
   if (c.item_no) return c.item_no;
   const no = c.source === 'profisee' ? `PFI-${c.profisee_code.replace(/\|/g, '-')}` : `NSI-${c.entry_no.slice(3)}`;
   db.prepare(
-    `INSERT INTO items (no, description, item_category, order_type, hcpcs, unit_price, tracking, reorder_point, reorder_qty, vendor_item_no)
-     VALUES (?, ?, ?, ?, ?, ?, ?, -1, 1, ?)`,
-  ).run(no, c.description, c.item_category, c.order_type, c.hcpcs, round(c.unit_cost / 0.55), c.tracking, c.vendor_item_no);
+    `INSERT INTO items (no, description, item_category, order_type, hcpcs, unit_price, tracking, reorder_point, reorder_qty, vendor_item_no, vendor)
+     VALUES (?, ?, ?, ?, ?, ?, ?, -1, 1, ?, ?)`,
+  ).run(no, c.description, c.item_category, c.order_type, c.hcpcs, round(c.unit_cost / 0.55), c.tracking, c.vendor_item_no,
+    c.source === 'profisee' ? c.vendor : null);
   db.prepare("INSERT OR IGNORE INTO item_stock VALUES (?, 'MAIN', 0)").run(no);
   db.prepare('INSERT OR IGNORE INTO item_references (reference_no, item_no) VALUES (?, ?)').run(barcodeFor(no), no);
   db.prepare('UPDATE catalog_items SET item_no = ? WHERE entry_no = ?').run(no, c.entry_no);
@@ -736,7 +738,17 @@ app.get('/purchasing/request/search', route((req) => {
     hcpcs: c.hcpcs, unitCost: c.unit_cost, inBc: false, tracking: c.tracking, stock: null,
     source: c.source, currency: c.currency, vendorUnitCost: c.vendor_unit_cost, uom: c.uom,
   }));
-  return { vendors: Object.values(VENDORS).map((v) => v.name), rows: [...items, ...catalog].filter(match) };
+  // How many catalog entries match in all (the list shows the first 200), like the Purchase Module's "19611 Found".
+  const catalogTotal = db.prepare(
+    `SELECT COUNT(*) AS n FROM catalog_items WHERE item_no IS NULL
+       AND (? = '' OR lower(entry_no || ' ' || description || ' ' || vendor_item_no || ' ' || ifnull(hcpcs, '')) LIKE ?)
+       AND (? = '' OR vendor = ?)`,
+  ).get(q, `%${q}%`, vendor, vendor).n;
+  // Vendors to filter by: the simulation's own plus the catalog's (named ones first, then codes).
+  const catalogVendors = db.prepare("SELECT DISTINCT vendor FROM catalog_items WHERE item_no IS NULL ORDER BY vendor GLOB '*[a-z]*' DESC, vendor").all().map((r) => r.vendor);
+  const rows = [...items, ...catalog].filter(match);
+  return { vendors: [...new Set([...Object.values(VENDORS).map((v) => v.name), ...catalogVendors])], rows,
+    total: rows.filter((r) => r.inBc).length + catalogTotal };
 }));
 
 // Send: one request with its lines. BC checks each line and routes it.
@@ -1393,7 +1405,7 @@ app.get('/job/itemJobs', route((req) => {
   const jobNo = String(req.query.jobNo ?? '');
   if (!jobNo) throw new HttpError(400, 'Filter on jobNo');
   return db.prepare(
-    `SELECT e.*, i.description, i.vendor_item_no, i.order_type, i.unit_price AS list_price FROM job_ledger_entries e
+    `SELECT e.*, i.description, i.vendor_item_no, i.order_type, i.vendor AS item_vendor, i.unit_price AS list_price FROM job_ledger_entries e
      JOIN items i ON i.no = e.item_no WHERE e.job_no = ? ORDER BY e.id`,
   ).all(jobNo).map((e) => {
     const unitCost = unitCostOf({ unit_price: e.list_price });

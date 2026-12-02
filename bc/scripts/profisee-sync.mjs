@@ -16,12 +16,16 @@ import { openDb } from '../src/db.js';
 const fromHome = (file) => { const p = path.join(os.homedir(), '.embla', file); return fs.existsSync(p) ? fs.readFileSync(p, 'utf8').trim() : null; };
 const URL_BASE = process.env.PROFISEE_URL ?? fromHome('profisee-url.txt');
 if (!URL_BASE) { console.error('No URL: set PROFISEE_URL or put it in ~/.embla/profisee-url.txt'); process.exit(1); }
+// Vendor names the API does not carry (it has codes only); known from the Purchase Module's screens.
+const VENDOR_NAMES = { 'IC001000-USD': 'Ossur Americas Inc' };
 // Fixed demo rates to USD (the simulated BC's currency). Rows in other currencies are kept raw but not offered.
 const TO_USD = { USD: 1, EUR: 1.08, GBP: 1.27, SEK: 0.095, NOK: 0.093, DKK: 0.145, ISK: 0.0072, AUD: 0.65, NZD: 0.6, CAD: 0.73, CHF: 1.13 };
 
 const args = process.argv.slice(2);
 const opt = (name, dflt) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : dflt; };
 const db = openDb();
+// The BC server writes to the same database (job queue, restarts): wait for its locks instead of failing.
+db.exec('PRAGMA busy_timeout = 15000');
 
 if (args.includes('--clear')) {
   const n = db.prepare("DELETE FROM catalog_items WHERE source = 'profisee' AND item_no IS NULL").run().changes;
@@ -47,6 +51,9 @@ function pageList(spec) {
 const key = readKey();
 const size = Number(opt('size', 500));
 const pages = pageList(opt('pages', '1-2'));
+// --company 334: keep only that company's rows (the first part of code). 334 = Össur Americas (US clinics, USD),
+// pages 1783-2017 at size 500 (found 2.12.2026; the list is sorted by code).
+const company = opt('company', null);
 const ts = new Date().toISOString();
 
 const saveRaw = db.prepare(
@@ -68,6 +75,7 @@ for (const page of pages) {
   const body = await res.json();
   db.exec('BEGIN');
   for (const r of body.data ?? []) {
+    if (company && String(r.code).split('|')[0] !== company) continue;
     stats.rows++;
     saveRaw.run(String(r.code), JSON.stringify(r), `${page}/${size}`, ts);
     const name = r['vendor Item Name'];
@@ -76,7 +84,7 @@ for (const page of pages) {
     if (!name || !r['vendor Code']) { stats.noName++; continue; }
     if (price == null) { stats.noPrice++; continue; }
     if (!TO_USD[currency]) { stats.otherCurrency++; continue; }
-    saveCatalog.run(`PF-${r.code}`, r['vendor Item Code'] ?? String(r.code), name, String(r['vendor Code']),
+    saveCatalog.run(`PF-${r.code}`, r['vendor Item Code'] ?? String(r.code), name, VENDOR_NAMES[r['vendor Code']] ?? String(r['vendor Code']),
       r['sub Category'] ?? 'Profisee item', Math.round(price * TO_USD[currency] * 100) / 100, currency, price,
       r['purchase Unit of Measure'] ?? r['base Unit of Measure'] ?? null, String(r.code));
     stats.catalog++;
