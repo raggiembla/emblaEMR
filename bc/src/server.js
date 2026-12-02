@@ -820,7 +820,7 @@ app.get('/purchasing/workspace', route((req) => {
     return {
       today, scope, job: null,
       jobs: jobs.map((j) => ({ no: j.no, description: j.description, status: j.status, createdAt: j.created_at,
-        location: j.clinic_code ?? 'MAIN', caseNo: j.emr_case_no ?? null, patientId: j.emr_patient_id ?? null,
+        location: j.clinic_code ?? 'MAIN', caseNo: j.emr_case_no ?? null, patientId: j.emr_patient_id ?? null, api: j.api ?? 'v1',
         customerName: db.prepare('SELECT name FROM customers WHERE no = ?').get(j.customer_no)?.name ?? null })),
       resources: db.prepare('SELECT no, name FROM resources ORDER BY no').all(),
       lines, usage: [],

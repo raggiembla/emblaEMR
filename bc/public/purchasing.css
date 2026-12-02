@@ -34,11 +34,14 @@ body.embed .brand { display: none; }
 .chip i { font-style: normal; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
 .chip b { font-weight: 600; }
 .spacer { flex: 1; }
-.tabs { display: flex; gap: 2px; padding: 0 12px; overflow-x: auto; }
-.tab { position: relative; border: 0; background: none; padding: 8px 10px 10px; cursor: pointer; color: var(--muted); font-weight: 600; white-space: nowrap; }
-.tab:hover { color: var(--ink); text-decoration: none; }
-.tab[aria-selected=true] { color: var(--ink); }
-.tab[aria-selected=true]::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--accent); }
+/* The five tabs: large and clearly clickable (users missed the small grey ones). */
+.tabs { display: flex; gap: 4px; padding: 4px 16px 0; overflow-x: auto; }
+.tab { position: relative; border: 0; background: none; padding: 10px 14px 12px; cursor: pointer; color: #3b4350; font-size: 14.5px;
+  font-weight: 600; white-space: nowrap; border-radius: 8px 8px 0 0; }
+.tab:hover { color: var(--accent); background: var(--accent-soft); text-decoration: none; }
+.tab[aria-selected=true] { color: var(--accent); background: var(--accent-soft); }
+.tab[aria-selected=true]::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--accent); }
+@media (prefers-color-scheme: dark) { .tab { color: var(--muted); } }
 .tab .n { margin-left: 6px; font-weight: 600; font-size: 11px; padding: 0 6px; border-radius: 999px; background: var(--neutral-soft); color: var(--muted); }
 .tab .n:empty { display: none; }
 .clinic-title { font-size: 15px; font-weight: 650; margin: 0; }

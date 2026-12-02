@@ -176,7 +176,9 @@
       if (l.delayed) expected.style.color = 'var(--bad)';
       const jobCell = el('td', l.jobNo, 'mono');
       if (clinicMode) {
-        const who = state.data.jobs.find((j) => j.no === l.jobNo)?.customerName;
+        // v1 jobs: the customer is the patient; Jakob's v2 jobs: the payer, so show the EMR case no. instead.
+        const j = state.data.jobs.find((x) => x.no === l.jobNo);
+        const who = j?.api === 'v2' ? j.caseNo : j?.customerName;
         if (who) jobCell.append(el('span', who, 'tag'));
       }
       tr.append(jobCell, item, status, el('td', l.itemNo, 'mono opt'), el('td', l.vendor),

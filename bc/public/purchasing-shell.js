@@ -84,7 +84,10 @@ export async function renderShell(active, { clinic = false } = {}) {
   const cpo = resources.find((x) => x.no === resourceNo)?.name ?? resourceNo;
   ctx.append(
     chip('Job', job.no, `${job.description ?? ''} · ${job.status}`),
-    chip('Patient', job.customerName ?? (job.emrPatientId ?? '').slice(0, 8), job.emrPatientId ?? ''),
+    // Jakob's jobs (api v2): the customer is the payer (ADR-0003: BC holds no patient data). Older v1 jobs: the patient.
+    job.api === 'v2'
+      ? chip('Payer', job.customerName ?? job.customerNo, 'The job\'s customer is the payer; BC holds no patient data')
+      : chip('Patient', job.customerName ?? (job.emrPatientId ?? '').slice(0, 8), job.emrPatientId ?? ''),
     chip('Case', job.emrCaseNo ?? '–'),
     chip('Location', job.locationCode ?? 'MAIN'),
     ...(cpo ? [chip('CPO', cpo)] : []),
