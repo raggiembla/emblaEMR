@@ -37,7 +37,8 @@ export function setCount(key, n) {
 }
 
 /** Renders the header and returns the job context ({ job, deliveryTo, resources }) or { error }.
- *  clinic: true (Order history only) allows no job: the whole clinic's orders; the job-bound tabs are greyed. */
+ *  clinic: true (Order history only) allows no job: the whole clinic's orders. Then there are no tabs (the other four
+ *  need a job), just a title and, inside the EMR, a button to the EMR's prescription picker (New order for a patient). */
 export async function renderShell(active, { clinic = false } = {}) {
   document.body.classList.toggle('embed', embed);
   const header = el('header', '', 'shell');
@@ -46,16 +47,24 @@ export async function renderShell(active, { clinic = false } = {}) {
   brand.append(el('b', 'Clinic Purchasing'), el('span', 'Business Central (simulated)'));
   const ctx = el('div', '', 'ctx');
   bar.append(brand, ctx);
+  const clinicMode = clinic && !jobNo;
+  if (clinicMode) {
+    ctx.append(el('h2', 'All orders in the clinic', 'clinic-title'));
+    if (embed) {
+      const spacer = el('div', '', 'spacer');
+      const go = el('button', '🛒 New order for a patient', 'btn primary');
+      go.title = 'Pick the prescription to order for';
+      // The EMR owns its navigation: ask it to open its prescription picker.
+      go.onclick = () => parent.postMessage({ type: 'emblaemr:new-order' }, '*');
+      bar.append(spacer, go);
+    }
+    header.append(bar);
+    document.body.prepend(header);
+    return { clinic: true };
+  }
   const nav = el('nav', '', 'tabs');
   nav.setAttribute('role', 'tablist');
-  const clinicMode = clinic && !jobNo;
   for (const [key, label, page] of TABS) {
-    if (clinicMode && key !== 'history') {
-      const s = el('span', label, 'tab off');
-      s.title = 'Open from a patient or a prescription: this needs a job';
-      nav.append(s);
-      continue;
-    }
     const a = el('a', label, 'tab');
     a.href = link(page);
     a.dataset.key = key;
@@ -67,10 +76,6 @@ export async function renderShell(active, { clinic = false } = {}) {
   document.body.prepend(header);
   setActive(active);
   const chip = (k, v, title) => { const c = el('span', '', 'chip'); c.title = title ?? ''; c.append(el('i', k), el('b', v)); return c; };
-  if (clinicMode) {
-    ctx.append(chip('Clinic', 'All orders', 'Every purchase line in the clinic; open one to go to its patient'));
-    return { clinic: true };
-  }
   if (!jobNo) return { error: 'Open this page from the EMR: it needs ?job=<BC job no.>' };
   const r = await fetch(`${BASE}/purchasing/request/context?job=${encodeURIComponent(jobNo)}`);
   const body = await r.json();

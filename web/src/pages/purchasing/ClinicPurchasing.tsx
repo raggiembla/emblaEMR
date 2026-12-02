@@ -20,7 +20,10 @@ export function ClinicOrderHistory() {
   const bcOrigin = new URL(src, location.href).origin;
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
-      if (e.origin !== bcOrigin || e.data?.type !== 'emblaemr:open-purchasing') return;
+      if (e.origin !== bcOrigin) return;
+      // BC's "New order for a patient" button: the prescription picker.
+      if (e.data?.type === 'emblaemr:new-order') { navigate('/purchasing/order'); return; }
+      if (e.data?.type !== 'emblaemr:open-purchasing') return;
       const { patientId, jobNo, page, line } = e.data as { patientId: string; jobNo: string; page: 'history'; line?: number };
       navigate(`${purchasingLink(patientId, jobNo, page)}${line ? `&line=${line}` : ''}`);
     };
@@ -30,7 +33,10 @@ export function ClinicOrderHistory() {
   return (
     <>
       <h1 className="page-title">Clinic order history</h1>
-      <p className="muted small">Every purchase line in the clinic, from Business Central. Click a line, then <b>Open in the patient's purchasing</b>.</p>
+      <p className="muted small">
+        Every purchase line in the clinic, from Business Central. To order, scan or see a job's summary, work from a
+        prescription: click a line, then <b>Open in the patient's purchasing</b>, or use <b>New order for a patient</b>.
+      </p>
       <div className="pf">
         <div className="pf-bar">
           <a className="small" href={src.replace('embed=1', 'embed=0')} target="_blank" rel="noreferrer">Open in a new window ↗</a>

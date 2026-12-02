@@ -41,8 +41,7 @@ body.embed .brand { display: none; }
 .tab[aria-selected=true]::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--accent); }
 .tab .n { margin-left: 6px; font-weight: 600; font-size: 11px; padding: 0 6px; border-radius: 999px; background: var(--neutral-soft); color: var(--muted); }
 .tab .n:empty { display: none; }
-.tab.off { color: var(--faint); cursor: default; opacity: .6; }
-.tab.off:hover { color: var(--faint); }
+.clinic-title { font-size: 15px; font-weight: 650; margin: 0; }
 
 main { padding: 16px 20px 40px; }
 .view[hidden] { display: none; }
