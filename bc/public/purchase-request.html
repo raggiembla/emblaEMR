@@ -107,7 +107,10 @@
         const desc = el('td', x.description, 'desc'); desc.title = x.description;
         const cost = el('td', money(x.unitCost), 'num');
         if (x.currency && x.currency !== 'USD') cost.title = `${x.vendorUnitCost} ${x.currency}${x.uom ? ' / ' + x.uom : ''} (vendor price)`;
-        const add = el('button', '+ Add', 'act');
+        // A cart icon on the button: it puts the item in the basket (right), it does not order yet.
+        const add = el('button', '', 'act add-cart');
+        add.title = 'Add to basket';
+        add.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h2l2.4 11h11.2L21 8H6.2"/><circle cx="9" cy="19.5" r="1.2"/><circle cx="18" cy="19.5" r="1.2"/></svg><span>Add</span>';
         add.onclick = () => {
           const key = x.no ?? x.entryNo;
           const cur = basket.get(key);
