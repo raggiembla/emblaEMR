@@ -57,8 +57,9 @@ body.embed .brand { display: none; }
   min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #f59e0b; color: #1b1300; border: 2px solid #fff;
   font: 800 11px/16px "Segoe UI", system-ui, sans-serif; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
 /* Tabs use ::after for their underline, so their badge is ::before, inside the tab's top left corner. */
-.guide-on .tab[data-guide] { outline-offset: -2px; }
-.guide-on .tab[data-guide]::before { top: 3px; left: 3px; }
+/* The tab makes room on its left for the badge, so the label is never covered. */
+.guide-on .tab[data-guide] { outline-offset: -2px; padding-left: 48px; }
+.guide-on .tab[data-guide]::before { top: 50%; left: 10px; transform: translateY(-58%); }
 @media (prefers-reduced-motion: reduce) { .guide-on [data-guide] { animation: none; } }
 
 main { padding: 16px 20px 40px; }

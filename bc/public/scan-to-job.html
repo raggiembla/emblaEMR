@@ -35,7 +35,7 @@
         <div class="card">
           <div class="head"><h2>Scan</h2><span class="faint small">Scan the barcode (or type the item no.) and press Enter. A GS1 label brings its lot or serial no.</span></div>
           <div class="body">
-            <div class="scanbox" data-guide="9">
+            <div class="scanbox">
               <input id="scan" autocomplete="off" placeholder="Scan barcode…" autofocus>
               <button class="btn" id="scanBtn">Validate</button>
             </div>
@@ -49,6 +49,14 @@
               </div>
             </div>
           </div>
+        </div>
+
+        <div class="card" id="receivedCard" hidden>
+          <div class="head"><h2>Received for this job</h2><span class="faint small">Ordered for this job and now on the shelf: add it without scanning</span></div>
+          <div class="tablewrap free"><table class="plain">
+            <thead><tr><th>Item no.</th><th>Description</th><th class="num">Qty received</th><th>PO</th><th></th></tr></thead>
+            <tbody id="received"></tbody>
+          </table></div>
         </div>
 
         <div class="card">
@@ -106,7 +114,31 @@
       if (r.error) { say(r.error); return; }
       job = r.job; resources = r.resources ?? [];
       if (job.status !== 'Open') say(`Job ${job.no} is ${job.status}: nothing can be posted to it.`);
-      loadPosted(); loadCodes();
+      loadPosted(); loadCodes(); loadReceived();
+    }
+
+    // Purchase lines received for this job whose item is not yet posted to it: one click adds them to the lines.
+    async function loadReceived() {
+      const ws = await getJson(`/purchasing/workspace?job=${encodeURIComponent(jobNo)}&scope=job`);
+      const postedQty = {};
+      for (const u of ws.usage ?? []) postedQty[u.itemNo] = (postedQty[u.itemNo] ?? 0) + u.quantity;
+      const rows = (ws.lines ?? []).filter((l) => l.status === 'Received').filter((l) => {
+        const left = (postedQty[l.itemNo] ?? 0) - l.quantity;
+        postedQty[l.itemNo] = Math.max(0, left);
+        return left < 0; // not (fully) on the job yet
+      });
+      $('receivedCard').hidden = !rows.length;
+      $('received').replaceChildren(...rows.map((l) => {
+        const tr = document.createElement('tr');
+        const add = el('button', '+ Add', 'act add-cart');
+        add.dataset.guide = '9';
+        add.title = 'Add to the lines to post';
+        add.onclick = () => scan(l.itemNo);
+        const a = el('td', '', 'num'); a.append(add);
+        const d = el('td', l.description ?? '', 'desc'); d.title = l.description ?? '';
+        tr.append(el('td', l.itemNo, 'mono'), d, el('td', String(l.quantity), 'num'), el('td', l.poNo ?? '', 'mono'), a);
+        return tr;
+      }));
     }
 
     async function scan(code) {
@@ -238,7 +270,7 @@
       });
       if (!r.ok) { say(r.error); renderLines(); return; }
       say(`${r.posted.length} line(s) posted to job ${r.jobNo}.`, true);
-      lines.length = 0; renderLines(); loadPosted(); loadCodes(); $('scan').focus();
+      lines.length = 0; renderLines(); loadPosted(); loadCodes(); loadReceived(); $('scan').focus();
     };
 
     renderLines();

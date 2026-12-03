@@ -133,9 +133,10 @@ Check tab A:
 The device is now on the clinic's shelf (stock). Booking it to the patient's job is a separate step, as in a real clinic.
 
 1. Click the tab **Consume from stock**.
-2. Click the big box **Scan barcode…** and type `3100000097`. Press **Enter**.
-   (In a clinic you scan the barcode. Here you type the item no.)
-3. **You should see** a green message "3100000097 added." and on the right, under **Lines to post**, the Balance Foot,
+2. In the box **Received for this job** you see the Balance Foot you received (its BC item no., e.g. 3100000097 for
+   the L, 3100000098 for the LBR). Click **+ Add** on its row.
+   (In a clinic you would scan its barcode in the big **Scan barcode…** box; typing the item no. there works too.)
+3. **You should see** a green message "<item no.> added." and on the right, under **Lines to post**, the Balance Foot,
    qty 1, "1 in stock".
 4. Click the blue **Post to job** (right, under the line).
 
