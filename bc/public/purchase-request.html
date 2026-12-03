@@ -40,20 +40,34 @@
         <!-- UC-06 Item not in catalogue: the CPO describes the item; BC decides what happens (see server.js newItemLine). -->
         <div class="card" id="newItemCard" hidden>
           <div class="head"><h2>Request a new item</h2><span class="faint small">Not in BC or the catalog. Fields with * are required.</span>
-            <div class="spacer"></div><button class="act" id="niCancel">Close</button></div>
+            <div class="spacer"></div>
+            <span class="ni-examples" id="niExamples" hidden>Fill example:
+              <button class="act" id="niExNew" title="An item that needs the Master data team's approval">New item</button>
+              <button class="act" id="niExOnce" title="A cheap item bought just once, no approval">One-time</button></span>
+            <button class="act" id="niCancel">Close</button></div>
           <div class="body form newitem-form">
-            <label class="wide">Description *<input id="niDesc" maxlength="100" placeholder="What the item is, as on the vendor's quote"></label>
-            <label>Vendor *<input id="niVendor" maxlength="100" placeholder="e.g. Acme O&amp;P"></label>
-            <label>Vendor item no. *<input id="niVin" maxlength="40" placeholder="The vendor's part no."></label>
-            <label>Manufacturer<input id="niMfr" maxlength="100"></label>
-            <label>Expected cost (USD) *<input id="niCost" type="number" min="0" step="0.01"></label>
-            <label>Quantity<input id="niQty" type="number" min="1" step="1" value="1"></label>
-            <label>Tracking *<select id="niTracking"><option value="none">None</option><option value="lot">Lot no.</option><option value="serial">Serial no.</option></select></label>
-            <label>Category<input id="niCategory" maxlength="60" placeholder="e.g. Prosthetic component"></label>
-            <label>HCPCS<input id="niHcpcs" maxlength="10" placeholder="e.g. L5673"></label>
-            <label class="check wide"><input id="niOneTime" type="checkbox"><div>One-time purchase<span>Buy it just this once, without creating a new item (up to $500 a line)</span></div></label>
-            <label class="wide">Why is it needed?<input id="niReason" maxlength="200" placeholder="For the Master data team"></label>
-            <div class="wide"><button class="btn primary" id="niAdd">Add to basket</button></div>
+            <label class="wide">Description *<input id="niDesc" maxlength="100" placeholder="What the item is, as on the vendor's quote">
+              <span class="field-hint">What it is, in a few words: becomes the item's name in BC.</span></label>
+            <label>Vendor *<input id="niVendor" maxlength="100" placeholder="e.g. Acme O&amp;P">
+              <span class="field-hint">Who sells it.</span></label>
+            <label>Vendor item no. *<input id="niVin" maxlength="40" placeholder="The vendor's part no.">
+              <span class="field-hint">From the quote or catalog. BC checks it: if it already exists, that item is used.</span></label>
+            <label>Manufacturer<input id="niMfr" maxlength="100">
+              <span class="field-hint">Only if not the vendor.</span></label>
+            <label>Expected cost (USD) *<input id="niCost" type="number" min="0" step="0.01">
+              <span class="field-hint">Purchase price for one, as quoted.</span></label>
+            <label>Quantity<input id="niQty" type="number" min="1" step="1" value="1">
+              <span class="field-hint">How many for this job.</span></label>
+            <label>Tracking *<select id="niTracking"><option value="none">None</option><option value="lot">Lot no.</option><option value="serial">Serial no.</option></select>
+              <span class="field-hint">Serial for devices (knees, feet), lot for e.g. liners, none for small parts.</span></label>
+            <label>Category<input id="niCategory" maxlength="60" placeholder="e.g. Prosthetic component">
+              <span class="field-hint">If you know it; the Master data team completes it.</span></label>
+            <label>HCPCS<input id="niHcpcs" maxlength="10" placeholder="e.g. L5673">
+              <span class="field-hint">Billing code (US), if it is billed.</span></label>
+            <label class="check wide"><input id="niOneTime" type="checkbox"><div>One-time purchase<span>Buy it just this once, without creating a new item (up to $500 a line). Unticked: the Master data team approves a new item first.</span></div></label>
+            <label class="wide">Why is it needed?<input id="niReason" maxlength="200" placeholder="For the Master data team">
+              <span class="field-hint">Helps the Master data team decide, e.g. "patient needs a softer insert".</span></label>
+            <div class="wide"><button class="btn primary" id="niAdd">Add to basket</button> <span class="err small" id="niMsg"></span></div>
           </div>
         </div>
 
@@ -90,7 +104,7 @@
     </div>
   </main>
   <script type="module">
-    import { BASE, jobNo, link, resourceNo, renderShell } from './purchasing-shell.js';
+    import { BASE, guide, jobNo, link, resourceNo, renderShell } from './purchasing-shell.js';
     const api = (url, opts) => fetch(BASE + url, opts).then(async (r) => ({ ok: r.ok, ...(await r.json()) }));
     const getJson = (url) => fetch(BASE + url).then((r) => r.json());
     const post = (url, body) => api(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) });
@@ -238,6 +252,21 @@
       $('niDesc').focus();
     };
     $('niCancel').onclick = () => { $('newItemCard').hidden = true; };
+    // Demo mode: fill the form with an example for each outcome (see the walkthrough's "Extra" section).
+    $('niExamples').hidden = !guide;
+    const EXAMPLES = {
+      new: { niDesc: 'Custom socket insert, soft', niVendor: 'Acme O&P', niVin: 'CSI-77', niMfr: '', niCost: '300', niQty: '1',
+        niTracking: 'serial', niCategory: 'Prosthetic component', niHcpcs: '', niOneTime: false, niReason: 'Patient needs a softer insert' },
+      once: { niDesc: 'Velcro strap, 50 mm', niVendor: 'Acme O&P', niVin: 'VS-50', niMfr: '', niCost: '12', niQty: '2',
+        niTracking: 'none', niCategory: '', niHcpcs: '', niOneTime: true, niReason: 'Replacement strap for the patient' },
+    };
+    const fill = (ex) => {
+      for (const [id, v] of Object.entries(ex)) { if (typeof v === 'boolean') $(id).checked = v; else $(id).value = v; }
+      $('niMsg').textContent = '';
+      $('niAdd').focus();
+    };
+    $('niExNew').onclick = () => fill(EXAMPLES.new);
+    $('niExOnce').onclick = () => fill(EXAMPLES.once);
     $('niAdd').onclick = () => {
       const v = (id) => $(id).value.trim();
       const ni = { description: v('niDesc'), vendor: v('niVendor'), vendorItemNo: v('niVin'), manufacturer: v('niMfr') || null,
@@ -245,7 +274,8 @@
         oneTime: $('niOneTime').checked, reason: v('niReason') || null };
       const missing = [[ni.description, 'description'], [ni.vendor, 'vendor'], [ni.vendorItemNo, 'vendor item no.'], [ni.unitCost > 0, 'expected cost']]
         .filter(([ok]) => !ok).map(([, label]) => label);
-      if (missing.length) { say(`New item: ${missing.join(', ')} required`); return; }
+      if (missing.length) { $('niMsg').textContent = `Fill in: ${missing.join(', ')}`; return; }
+      $('niMsg').textContent = '';
       const key = `new:${++newCount}`;
       basket.set(key, { row: { isNew: true, newItem: ni, no: null, inBc: false, description: ni.description, vendor: ni.vendor,
         vendorItemNo: ni.vendorItemNo, unitCost: ni.unitCost }, qty: Math.max(1, Math.trunc(Number(v('niQty')) || 1)) });

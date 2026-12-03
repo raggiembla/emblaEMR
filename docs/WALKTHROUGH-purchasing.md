@@ -164,6 +164,8 @@ Click the tab **Job summary**.
    **Can't find it? ＋ Request a new item**. Click it.
 2. Fill in: Description `Custom socket insert, soft`, Vendor `Acme O&P`, Vendor item no. `CSI-77`, Expected cost `300`,
    Tracking `Serial no.`, Why `Patient needs a softer insert` → **Add to basket** → **Send order**.
+   With **Demo on**, **Fill example → New item** (top right of the form) fills this in; **Fill example → One-time** fills a
+   $12 strap bought once, which BC orders at once without approval.
 3. **You should see** the line as **Pending Item Creation** (yellow) in *Purchase requests for this job* and in
    **Order history** (cue *New item pending*).
 4. Tab B (BC back office, Purchasing): section **New item requests (Master data)**: your request → **Approve**.
