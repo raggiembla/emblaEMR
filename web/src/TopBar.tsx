@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 import { getJson, postJson } from './api';
 import { useSession } from './session';
 import { useGuide, useSidebar } from './sidebar';
+import DemoSteps from './DemoSteps';
 import type { PatientSummary } from './types';
 
 // Nymbl mock-up: the search bar across the top of every page. Finds a patient of the signed-in clinic by name,
@@ -15,6 +16,7 @@ export default function TopBar() {
   const { collapsed, setCollapsed } = useSidebar();
   const { guide, setGuide } = useGuide();
   const [resetting, setResetting] = useState(false);
+  const [showSteps, setShowSteps] = useState(false);
 
   // "Reset demo": back to a clean start for the walkthrough (EMR + BC, backups first; see server/src/demo.js).
   async function resetDemo() {
@@ -85,6 +87,10 @@ export default function TopBar() {
         <span className="track" aria-hidden="true"><span className="knob" /></span>
         Demo {guide ? 'on' : 'off'}
       </button>
+      <button type="button" className="demo-steps" onClick={() => setShowSteps(true)} title="The purchasing walkthrough, step by step">
+        📋 Demo steps
+      </button>
+      {showSteps && <DemoSteps onClose={() => setShowSteps(false)} />}
       {guide && can('orders.write') && (
         <button type="button" className="demo-reset" onClick={resetDemo} disabled={resetting}
           title="Remove the prescriptions, BC jobs and purchase orders made while trying the demo (a backup is made first)">
