@@ -60,7 +60,7 @@
             <label>Delivery instructions<input id="deliveryNote" maxlength="100" placeholder="Free text for the vendor or the clinic"></label>
             <label>Requested delivery date<input id="requestedDate" type="date"></label>
             <label class="check"><input id="acute" type="checkbox"><div>Acute<span>Order now, skip the requisition worksheet</span></div></label>
-            <label class="check"><input id="website" type="checkbox"><div>Already ordered on the vendor's website<span>BC makes the PO but does not send it</span></div></label>
+            <label class="check"><input id="website" type="checkbox"><div>Already ordered on the vendor's website<span>Only if you really ordered it yourself: BC makes the PO at once, skips Procurement, and does not send it</span></div></label>
             <button class="btn primary big" id="send" disabled>Send order</button>
           </div>
         </div>
@@ -68,7 +68,7 @@
     </div>
   </main>
   <script type="module">
-    import { BASE, jobNo, resourceNo, renderShell } from './purchasing-shell.js';
+    import { BASE, jobNo, link, resourceNo, renderShell } from './purchasing-shell.js';
     const api = (url, opts) => fetch(BASE + url, opts).then(async (r) => ({ ok: r.ok, ...(await r.json()) }));
     const getJson = (url) => fetch(BASE + url).then((r) => r.json());
     const post = (url, body) => api(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) });
@@ -190,7 +190,11 @@
       });
       if (!r.ok) { say(r.error); renderBasket(); return; }
       const counts = r.lines.reduce((m, l) => ({ ...m, [l.status]: (m[l.status] ?? 0) + 1 }), {});
-      say(`${r.requestNo} sent: ${Object.entries(counts).map(([s, n]) => `${n} ${s}`).join(', ')}`, true);
+      say(`${r.requestNo} sent: ${Object.entries(counts).map(([s, n]) => `${n} ${s}`).join(', ')}. `, true);
+      // Stay here (the CPO may order more for this job), but offer the way on.
+      const see = el('a', 'See it in Order history →', 'msg-link');
+      see.href = link('purchasing.html#history');
+      $('msg').append(see);
       basket.clear(); renderBasket();
       for (const id of ['deliveryNote', 'requestedDate']) $(id).value = '';
       $('acute').checked = false; $('website').checked = false; $('deliveryTo').value = '';

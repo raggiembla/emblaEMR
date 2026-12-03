@@ -45,6 +45,9 @@ body.embed .brand { display: none; }
 .tab .n { margin-left: 6px; font-weight: 600; font-size: 11px; padding: 0 6px; border-radius: 999px; background: var(--neutral-soft); color: var(--muted); }
 .tab .n:empty { display: none; }
 .clinic-title { font-size: 15px; font-weight: 650; margin: 0; }
+.sim-link { font-size: 12px; padding: 4px 10px; border: 1px dashed var(--line); border-radius: 999px; color: var(--muted); white-space: nowrap; }
+.sim-link:hover { color: var(--accent); border-color: var(--accent); text-decoration: none; }
+.msg-link { margin-left: 8px; font-weight: 600; color: inherit; text-decoration: underline; }
 
 main { padding: 16px 20px 40px; }
 .view[hidden] { display: none; }

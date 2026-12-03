@@ -81,7 +81,10 @@ Tip: the square button left of the top search bar hides the EMR menu and gives t
    - leave **Acute** and **Already ordered on the vendor's website** unticked
 6. Click the blue **Send order** at the bottom of **Delivery**.
 
-**You should see:** a green bar at the top: **PR-000__ sent: 1 To Be Ordered**. The basket is empty again.
+**You should see:** a green bar at the top: **PR-000__ sent: 1 To Be Ordered. See it in Order history →**. The basket
+is empty again; you stay on New order in case you want to order more for this job.
+(If it says **1 Ordered** instead, a box in Delivery was ticked: Acute or "Already ordered on the vendor's website" make
+the purchase order at once and skip Procurement. Then skip step 6 and go straight to step 7.)
 Under the item list, **Purchase requests for this job** shows your line with status **To Be Ordered**.
 BC has now created the item with the clinic's item no. **3100000097**.
 
@@ -95,7 +98,10 @@ BC has now created the item with the clinic's item no. **3100000097**.
 
 ## 6. Procurement orders it from the vendor (tab B)
 
-1. Go to **tab B** (http://localhost:4100/#purchasing). Reload it (F5).
+1. Go to **tab B**: a separate browser tab, not inside the EMR. Open it with the small link **Procurement in BC ↗** at the
+   top right of the purchasing page (or type http://localhost:4100/#purchasing). It has a dark green header
+   *Business Central (simulated)* and the tabs *Jobs · Customers · Items · **Purchasing** · Integration · API Log*.
+   If it was already open, reload it (F5).
 2. Section **Purchase requests from CPOs (BC page)**: your line, item 3100000097, status **To Be Ordered**.
 3. Just above that list: click the button **Requisition worksheet: Carry Out Action Message (1 to be ordered)**.
 

@@ -72,6 +72,13 @@ export async function renderShell(active, { clinic = false } = {}) {
     a.append(el('span', '', 'n'));
     nav.append(a);
   }
+  // Simulation only: Procurement's side (BC's back office) in another browser tab, to play both roles in a test.
+  const proc = el('a', 'Procurement in BC ↗', 'sim-link');
+  proc.href = `${BASE}/#purchasing`;
+  proc.target = '_blank';
+  proc.rel = 'noopener';
+  proc.title = 'Simulation: BC\'s back office, where Procurement carries out the worksheet, confirms and receives purchase orders';
+  bar.append(el('div', '', 'spacer'), proc);
   header.append(bar, nav);
   document.body.prepend(header);
   setActive(active);
