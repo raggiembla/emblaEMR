@@ -91,11 +91,6 @@ export default function TopBar() {
         <span className="track" aria-hidden="true"><span className="knob" /></span>
         Demo {guide ? 'on' : 'off'}
       </button>
-      <span className="topbar-bell" title="Notifications (not in the mock-up yet)" aria-hidden="true">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0" />
-        </svg>
-      </span>
       <span className="topbar-user">
         <span className="topbar-avatar" aria-hidden="true">{session.user.name.split(' ').map((s) => s[0]).join('').slice(0, 2)}</span>
         {session.user.name}
