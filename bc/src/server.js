@@ -1517,6 +1517,47 @@ function processJobInvoices() {
   }
 }
 
-setInterval(processJobInvoices, JOB_QUEUE_MS);
+// ---- Demo reset (3.12.2026): the EMR's "Reset demo" button. Simulation only. ----
+// Removes BC records made since `since` (default 1.12.2026): jobs and everything on them, purchase requests and their
+// purchase orders (stock put back), items BC created from Profisee entries. Backs up the database first.
+// Keeps older data, customers (the payers were created 1.12), the catalog and the API log.
+app.post('/purchasing/demo/reset', route((req) => {
+  const since = /^\d{4}-\d{2}-\d{2}/.test(String(req.body?.since ?? '')) ? String(req.body.since) : '2026-12-01';
+  const dir = path.join(path.dirname(DB_PATH), 'backups');
+  fs.mkdirSync(dir, { recursive: true });
+  const backup = path.join(dir, `bc-before-demo-reset-${now().slice(0, 19).replace(/[:T]/g, '-')}.db`);
+  db.exec(`VACUUM INTO '${backup.replace(/'/g, "''")}'`);
+  return transaction(() => {
+    const jobs = db.prepare('SELECT no FROM jobs WHERE created_at >= ?').all(since).map((r) => r.no);
+    const inJobs = `(${jobs.map(() => '?').join(',') || "''"})`;
+    const pos = db.prepare(`SELECT * FROM purchase_orders WHERE job_no IN ${inJobs} OR (source LIKE 'Purchase request %' AND created_at >= ?)`).all(...jobs, since);
+    for (const p of pos.filter((x) => x.status === 'Received')) {
+      db.prepare('UPDATE item_stock SET qty = qty - ? WHERE item_no = ? AND location = ?').run(p.qty, p.item_no, p.location);
+    }
+    const used = db.prepare(`SELECT * FROM job_ledger_entries WHERE job_no IN ${inJobs}`).all(...jobs);
+    for (const e of used) db.prepare('UPDATE item_stock SET qty = qty + ? WHERE item_no = ? AND location = ?').run(e.qty, e.item_no, e.location);
+    db.prepare(`DELETE FROM purchase_request_lines WHERE request_no IN (SELECT no FROM purchase_requests WHERE job_no IN ${inJobs} OR created_at >= ?)`).run(...jobs, since);
+    db.prepare(`DELETE FROM purchase_requests WHERE job_no IN ${inJobs} OR created_at >= ?`).run(...jobs, since);
+    for (const p of pos) db.prepare('DELETE FROM purchase_orders WHERE no = ?').run(p.no);
+    for (const t of ['job_ledger_entries', 'job_reimbursement_entries', 'job_planning_lines', 'sales_invoices', 'customer_payments', 'order_item_request_lines']) {
+      db.prepare(`DELETE FROM ${t} WHERE job_no IN ${inJobs}`).run(...jobs);
+    }
+    db.prepare(`DELETE FROM jobs WHERE no IN ${inJobs}`).run(...jobs);
+    const made = db.prepare("SELECT item_no FROM catalog_items WHERE item_no IS NOT NULL AND source = 'profisee'").all().map((r) => r.item_no);
+    for (const no of made) {
+      for (const t of ['item_stock', 'item_references', 'sales_prices']) db.prepare(`DELETE FROM ${t} WHERE item_no = ?`).run(no);
+      db.prepare('DELETE FROM items WHERE no = ?').run(no);
+    }
+    db.prepare("UPDATE catalog_items SET item_no = NULL WHERE source = 'profisee' AND item_no IS NOT NULL").run();
+    console.log(`Demo reset since ${since}: ${jobs.length} job(s), ${pos.length} PO(s), ${made.length} item(s); backup ${backup}`);
+    return { since, jobs, purchaseOrders: pos.map((p) => p.no), itemsRemoved: made, stockReversed: { receipts: pos.filter((x) => x.status === 'Received').length, postings: used.length }, backup };
+  });
+}));
+
+// A failing run (e.g. the database locked by a script for longer than busy_timeout) is logged and retried on the
+// next tick; it must never take the whole BC process down.
+setInterval(() => {
+  try { processJobInvoices(); } catch (e) { console.error(`Job queue: ${e.message}; retrying in ${JOB_QUEUE_MS / 1000} s`); }
+}, JOB_QUEUE_MS);
 
 app.listen(PORT, () => console.log(`Business Central (simulated) on http://localhost:${PORT}`));

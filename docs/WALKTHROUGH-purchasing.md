@@ -168,8 +168,10 @@ Click the tab **Job summary**.
 
 ## Start again
 
-Ask Claude to "clear the test data": it backs up both databases (`bc/data/backups/`, `server/data/us/backups/`) and
-removes the prescriptions, BC jobs and purchasing made since a given date, putting stock back.
+With **Demo on**, click **↺ Reset demo** next to the Demo switch (top left) and confirm. It backs up both databases
+(`bc/data/backups/`, `server/data/us/backups/`) and removes the prescriptions, BC jobs, purchase requests/orders and
+items made from Profisee since 1 Dec 2026, putting stock back. Older data, payers and the Profisee catalog stay.
+Then start again at step 1.
 
 ## If something is off
 

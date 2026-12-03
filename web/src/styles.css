@@ -140,6 +140,10 @@ input, select { font: inherit; padding: 0.45rem 0.65rem; border: 1px solid var(-
 .demo-switch[aria-checked='true'] { border-color: #f59e0b; background: #fff4d6; color: #7a4d00; }
 .demo-switch[aria-checked='true'] .track { background: #f59e0b; }
 .demo-switch[aria-checked='true'] .knob { left: 16px; }
+.demo-reset { border: 1px dashed #f59e0b; background: var(--panel); color: #7a4d00; border-radius: 999px; padding: 0.3rem 0.8rem;
+  font-size: 0.8rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.demo-reset:hover { background: #fff4d6; }
+.demo-reset:disabled { opacity: 0.6; cursor: wait; }
 /* Demo mode: the walkthrough's buttons glow slowly, with their step no. in front (top left). data-guide="N". */
 @keyframes guide-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.15); } 50% { box-shadow: 0 0 0 7px rgba(245, 158, 11, 0.5); } }
 .guide-on [data-guide] { position: relative; outline: 2px solid #f59e0b; outline-offset: 2px; animation: guide-pulse 2s ease-in-out infinite; }

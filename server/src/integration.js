@@ -79,6 +79,9 @@ async function bc(method, path, body) {
   return data;
 }
 
+/** A direct call to BC through the gateway (no outbox), for one-off actions such as the demo reset. */
+export const callBc = bc;
+
 export function createIntegration(db) {
   const state = { catalogSyncedAt: null, catalogError: null, subscriptionId: null, webhooks: [], masterDataAt: null };
 

@@ -21,6 +21,7 @@ import { registerPatientOverviewRoutes } from './patient-overview.js';
 import { registerMedicalHistoryRoutes } from './medical-history.js';
 import { registerReportRoutes } from './reports.js';
 import { registerMaintenanceRoutes } from './maintenance.js';
+import { registerDemoRoutes } from './demo.js';
 import { TENANTS } from '../../shared/config.js';
 import { audit, auditMiddleware } from './audit.js';
 import { authenticate, requirePermission, startJwks } from './auth.js';
@@ -258,6 +259,7 @@ registerFormRoutes(app, db);
 registerHcpcsRoutes(app, db);
 registerReportRoutes(app, db);
 registerMaintenanceRoutes(app, db);
+registerDemoRoutes(app, db);
 integration.registerRoutes(app);
 fhir.registerAuthenticated(app);
 

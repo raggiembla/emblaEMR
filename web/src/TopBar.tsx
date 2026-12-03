@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router';
-import { getJson } from './api';
+import { getJson, postJson } from './api';
 import { useSession } from './session';
 import { useGuide, useSidebar } from './sidebar';
 import type { PatientSummary } from './types';
@@ -14,6 +14,25 @@ export default function TopBar() {
   const { can, session } = useSession();
   const { collapsed, setCollapsed } = useSidebar();
   const { guide, setGuide } = useGuide();
+  const [resetting, setResetting] = useState(false);
+
+  // "Reset demo": back to a clean start for the walkthrough (EMR + BC, backups first; see server/src/demo.js).
+  async function resetDemo() {
+    if (!confirm('Reset the demo?\n\nThis removes the prescriptions, BC jobs, purchase requests and purchase orders made '
+      + 'while trying the demo (since 1 Dec), and the items BC created from Profisee. Older data stays. '
+      + 'A backup of both databases is made first.')) return;
+    setResetting(true);
+    try {
+      const r = await postJson<{ prescriptions: string[]; bc: { jobs: string[]; purchaseOrders: string[] } }>('/demo/reset', {});
+      alert(`Demo reset. Removed ${r.prescriptions.length} prescription(s), ${r.bc.jobs.length} BC job(s), `
+        + `${r.bc.purchaseOrders.length} purchase order(s). Start again at step 1.`);
+      navigate('/patients');
+      window.location.reload();
+    } catch (e) {
+      alert((e as Error).message);
+      setResetting(false);
+    }
+  }
   const navigate = useNavigate();
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<PatientSummary[] | null>(null);
@@ -66,6 +85,12 @@ export default function TopBar() {
         <span className="track" aria-hidden="true"><span className="knob" /></span>
         Demo {guide ? 'on' : 'off'}
       </button>
+      {guide && can('orders.write') && (
+        <button type="button" className="demo-reset" onClick={resetDemo} disabled={resetting}
+          title="Remove the prescriptions, BC jobs and purchase orders made while trying the demo (a backup is made first)">
+          {resetting ? 'Resetting…' : '↺ Reset demo'}
+        </button>
+      )}
       {can('patients.read') && (
         <div className="topsearch" ref={box} data-guide="1">
           <span className="topsearch-icon" aria-hidden="true">⌕</span>

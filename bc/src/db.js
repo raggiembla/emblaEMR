@@ -100,6 +100,8 @@ export function barcodeFor(itemNo) {
 export function openDb() {
   const db = new DatabaseSync(DB_PATH);
   db.exec('PRAGMA journal_mode = WAL');
+  // Wait for another writer's lock (a script: Profisee sync, test-data reset, backup) instead of failing at once.
+  db.exec('PRAGMA busy_timeout = 10000');
   db.exec(`
     CREATE TABLE IF NOT EXISTS ws_integration_setup (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS items (
