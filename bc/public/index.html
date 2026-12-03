@@ -53,16 +53,19 @@
     .panel[hidden] { display: none; }
     a.link { color: var(--accent); font-weight: 600; }
     /* Guide mode (?guide=1, remembered): the buttons of the purchasing walkthrough get an orange ring and their step no. */
-    .guide-on [data-guide] { position: relative; outline: 2px solid #f59e0b; outline-offset: 2px; }
-    .guide-on [data-guide]::after { content: attr(data-guide); position: absolute; top: -10px; right: -10px; z-index: 5; pointer-events: none;
-      min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #f59e0b; color: #1b1300; font: 700 11px/18px "Segoe UI", sans-serif; text-align: center; }
+    @keyframes guide-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, .15); } 50% { box-shadow: 0 0 0 7px rgba(245, 158, 11, .5); } }
+    .guide-on [data-guide] { position: relative; outline: 2px solid #f59e0b; outline-offset: 2px; animation: guide-pulse 2s ease-in-out infinite; }
+    .guide-on [data-guide]::after { content: attr(data-guide); position: absolute; top: -11px; left: -11px; z-index: 5; pointer-events: none;
+      min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #f59e0b; color: #1b1300; border: 2px solid #fff;
+      font: 800 11px/16px "Segoe UI", sans-serif; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+    @media (prefers-reduced-motion: reduce) { .guide-on [data-guide] { animation: none; } }
     .guide-banner { display: none; background: #fff4d6; color: #5c3d00; padding: 6px 16px; font-size: 13px; }
     .guide-on .guide-banner { display: block; }
   </style>
 </head>
 <body>
   <header><h1>Business Central <small>(simulated) · Jobs, customers and integration setup</small></h1></header>
-  <div class="guide-banner">Guide on: press the buttons with an orange number, in order (steps of docs/WALKTHROUGH-purchasing.md). <a href="?guide=0#purchasing">Turn off</a></div>
+  <div class="guide-banner"><b>Demo on:</b> press the glowing buttons with an orange number, in order (steps of docs/WALKTHROUGH-purchasing.md). <a href="?guide=0#purchasing">Demo off</a></div>
   <nav class="tabs" id="tabs">
     <a href="#jobs" data-tab="jobs">Jobs <span class="badge" id="count-jobs"></span></a>
     <a href="#customers" data-tab="customers">Customers <span class="badge" id="count-customers"></span></a>

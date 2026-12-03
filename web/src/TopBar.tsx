@@ -85,9 +85,11 @@ export default function TopBar() {
         </div>
       )}
       <span style={{ flex: 1 }} />
-      <button type="button" className={`guide-toggle${guide ? ' on' : ''}`} onClick={() => setGuide(!guide)} aria-pressed={guide}
-        title={guide ? 'Guide on: the buttons of the purchasing walkthrough are numbered. Click to turn off.' : 'Learning? Number the buttons of the purchasing walkthrough (docs/WALKTHROUGH-purchasing.md)'}>
-        🎓 Guide {guide ? 'on' : 'off'}
+      <button type="button" role="switch" className="demo-switch" onClick={() => setGuide(!guide)} aria-checked={guide}
+        title={guide ? 'Demo on: the buttons of the purchasing walkthrough glow and show their step no. Click to turn off.'
+          : 'Demo: show which button to press, step by step (docs/WALKTHROUGH-purchasing.md)'}>
+        <span className="track" aria-hidden="true"><span className="knob" /></span>
+        Demo {guide ? 'on' : 'off'}
       </button>
       <span className="topbar-bell" title="Notifications (not in the mock-up yet)" aria-hidden="true">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
