@@ -93,7 +93,10 @@ input, select { font: inherit; padding: 0.45rem 0.65rem; border: 1px solid var(-
 @media (max-width: 520px) { .intake .fields { grid-template-columns: 1fr; } .intake label.wide { grid-column: auto; } }
 .intake .actions { margin: 1rem 0; }
 /* Nymbl mock-up: grouped menu */
-.shell { grid-template-columns: 250px 1fr; }
+/* minmax(0, 1fr): the main area never grows wider than the window (wide tables scroll inside their panel), so the
+   top bar's right side (Demo switch, bell, user) always stays on screen. */
+.shell { grid-template-columns: 250px minmax(0, 1fr); }
+.main { max-width: 100%; overflow-x: clip; }
 .nav-groups { gap: 0.35rem; }
 .nav-group-head {
   display: grid; grid-template-columns: 1fr auto auto; gap: 0.6rem; align-items: center; width: 100%;
@@ -115,7 +118,7 @@ input, select { font: inherit; padding: 0.45rem 0.65rem; border: 1px solid var(-
 .nav-soon { font-size: 0.92rem; padding: 0.4rem 0.75rem; opacity: 0.45; cursor: default; }
 /* Collapsible sidebar: a narrow icon rail; an icon opens the sidebar again on that group. */
 .shell { transition: grid-template-columns 0.15s ease; }
-.shell.collapsed { grid-template-columns: 64px 1fr; }
+.shell.collapsed { grid-template-columns: 64px minmax(0, 1fr); }
 .shell.collapsed .sidebar { padding: 1rem 0.5rem; overflow-x: hidden; }
 .shell.collapsed .sidebar > :not(nav) { display: none; }
 .shell.collapsed .nav-group-head { grid-template-columns: 1fr; justify-items: center; padding: 0.65rem 0; }
@@ -141,6 +144,7 @@ input, select { font: inherit; padding: 0.45rem 0.65rem; border: 1px solid var(-
   min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #f59e0b; color: #1b1300; border: 2px solid #fff;
   font: 800 11px/16px "Segoe UI", system-ui, sans-serif; text-align: center; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); }
 .guide-on .sidebar [data-guide]::after { top: 50%; left: auto; right: 6px; transform: translateY(-50%); }
+.guide-on .topsearch[data-guide]::after { top: -4px; }
 @media (prefers-reduced-motion: reduce) { .guide-on [data-guide] { animation: none; } }
 .pick-bar { display: flex; gap: 0.8rem; align-items: center; margin: 0.6rem 0 0.8rem; flex-wrap: wrap; }
 .pick-bar input { flex: 1 1 320px; max-width: 520px; padding: 0.45rem 0.6rem; }
@@ -661,7 +665,7 @@ button.link-button:hover:not(:disabled) { color: var(--accent); }
 @media (max-width: 700px) { .hc-toolbar { flex-wrap: wrap; } .hc-toolbar input[type=search] { flex-basis: 100%; } }
 
 /* Patient screen (Nymbl "Patient Summary" layout) */
-.pc-layout { display: grid; grid-template-columns: minmax(280px, 30%) 1fr; gap: 1rem; align-items: start; margin-top: 0.6rem; }
+.pc-layout { display: grid; grid-template-columns: minmax(280px, 30%) minmax(0, 1fr); gap: 1rem; align-items: start; margin-top: 0.6rem; }
 .pc-left { display: flex; flex-direction: column; gap: 1rem; }
 .pc-profile { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 1.2rem 1rem; text-align: center; line-height: 1.6; }
 .pc-avatar { width: 84px; height: 84px; border-radius: 50%; margin: 0 auto 0.4rem; display: grid; place-items: center; background: #d6dbe3; color: #fff; font-size: 1.8rem; font-weight: 600; letter-spacing: 0.05em; }
@@ -715,7 +719,7 @@ button.link-button:hover:not(:disabled) { color: var(--accent); }
 .pc-tab-na { color: #8b97a6; cursor: default; }
 .pc-tab-bc { font-size: 0.55rem; font-weight: 700; color: #7ee2a8; margin-left: 0.15rem; }
 .pc-tabs a.active .pc-tab-bc { color: #0b5e3b; }
-.pc-panel { background: var(--panel); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 8px 8px; padding: 1rem; min-width: 0; }
+.pc-panel { background: var(--panel); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 8px 8px; padding: 1rem; min-width: 0; overflow-x: auto; }
 .pc-right { min-width: 0; }
 /* Purchasing tab: BC's Clinic Purchasing pages inside the patient screen */
 .pf { display: grid; gap: 0.6rem; margin: -0.4rem; }
