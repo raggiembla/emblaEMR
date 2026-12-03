@@ -11,7 +11,7 @@ Everything is synthetic: Synthea patients, fake personnummer, simulated ClinicBu
 |---|---|---|
 | 0–5 min | Slides 1–4: the problem, the idea, the nine services | Slides |
 | 5–6 min | Slide 5: the three acts | Slides |
-| 6–17 min | **Live demo:** acts 1, 2, 3, then a look behind the scenes (act 4, purchasing, can replace act 2 or 3) | Browser |
+| 6–17 min | **Live demo:** acts 1, 2, 3, then a look behind the scenes (act 4, purchasing, can replace acts 2–3, or run alone as a 10-minute demo) | Browser |
 | 17–22 min | Slides 6–9: HIPAA/GDPR, what's proven, AI, use cases | Slides |
 | 22–25 min | Slide 10: the ask, then questions | Slides |
 
@@ -78,31 +78,51 @@ Everything is synthetic: Synthea patients, fake personnummer, simulated ClinicBu
 6. **BC** → the job: exactly one of everything.
    *Say:* "Nothing lost, nothing booked twice. That is what makes Finance trust an integration."
 
-## Act 4: purchasing without the Purchase Module (4 min)
+## Act 4: purchasing without the Purchase Module (6 min)
 
-The point: the clinic's purchasing screens are **Business Central pages** opened from the EMR. No Purchase Module web
-app and no middleware in between, and the screens are denser and more modern than the Purchase Module users complain about.
+**The message:** the clinic's purchasing screens are **Business Central pages** opened inside the EMR. No separate
+purchasing web app, no middleware in between, items from the master data catalog, and dense, modern screens.
+Can be shown on its own (replace acts 2–3) as a 10-minute demo.
 
-**Tab 1, CPO.** Before the meeting: run `node bc/scripts/purchasing-demo.mjs` once (adds orders in every state to the
-patient with the most BC jobs, Lucie Davis in the local data; dates are relative to today). Open that patient.
+The same steps as `docs/WALKTHROUGH-purchasing.md`; with **Demo on** the buttons glow with these step numbers, so you
+can follow them while you talk (turn Demo off if the glow distracts the audience).
 
-1. Patient screen → tab **Purchasing** (marked BC). The BC page opens inside the patient screen for the prescription's job.
-   *Say:* "This is Business Central, not the EMR. The CPO never leaves the patient, and there is no third system."
-2. **New order:** search `knee` (or a vendor item no.); items with a **Profisee** tag come from Profisee's vendor price lists
-   and are created in BC when ordered. Add two items, set **Requested delivery date**, **Send order**.
-   *Say:* "BC routes each line: within the rules it goes to the requisition worksheet, over the limit it waits for Procurement,
-   acute goes straight to a purchase order."
-3. **Order history:** the cues at the top. Click **Delayed**: the microprocessor knee, promised last week, not received.
-   Click the line: the side panel shows PO, vendor, and the timeline requested → ordered → confirmed → received (red).
-   *Say:* "In the Purchase Module this took a tall row per line and a separate screen per job. Here it's one list for the
-   patient, filtered with one click."
-4. **Job summary:** what's received, ordered and not yet ordered for this job, and what was consumed from stock.
-5. **Received devices:** every device the patient got, from purchase receipts and from scanning, with lot/serial, grouped by job.
-   **Returns** goes to the Return app.
-6. **Consume from stock:** open **Test barcodes**, click a GS1 label; the lot comes from the label. **Post to job**.
-   Back on **Received devices** the item is there.
-7. **Tab 3, BC** → **Purchasing** tab: Procurement's side. **Release** the line on hold or **Carry out** the worksheet;
-   the CPO's Order history follows within seconds.
+### Before the meeting (5 min)
+
+1. `npm run dev:core`, browser zoom **100 %** (Ctrl+0).
+2. **Tab 1, EMR:** sign in as `regional@embla.example` / `embla`, Embla Clinic Boston (Morgan Hale, CPO). Switch **Demo on**
+   (top left) and click **↺ Reset demo** → confirm. Clean start; a backup is made first.
+3. **Tab 2, BC back office:** http://localhost:4100/#purchasing, its own **Demo on** (top right).
+4. Check the catalog: in step 3 below, search `knee` and add "Microprocessor knee, 2-year warranty kit" (tag *Catalog*).
+   A local catalog synced from the master data test API (not in this repo) gives real items instead.
+5. Optional, for a richer Order history: `node bc/scripts/purchasing-demo.mjs` (orders in every state, incl. one Delayed).
+
+### The demo
+
+| # | Do | Say |
+|---|---|---|
+| 1 | Tab 1: search `Davis` → Lucie Davis | "The CPO works from the patient, as in Nymbl." |
+| 2 | **New Prescription** → Prosthesis, Left, amputation diagnosis, Below-knee prosthesis ×1 → **Create prescription**. Top right of the new page: *Purchasing · BC job J000xx* | "Creating the prescription opened a job in Business Central. Finance sees it at once; nobody typed anything twice." |
+| 3 | **🛒 Order devices** → Purchasing tab, BC's **New order**. Search for an item; catalog items carry a **Profisee** tag | "This is Business Central inside the EMR. The catalog comes from the master data system, searched in a fraction of a second." |
+| 4 | **🛒 Add** on the item → set a requested date → **Send order** → green *PR-… sent: 1 To Be Ordered* | "BC decides the route: within the clinic's rules it goes to Procurement's worksheet; over a limit it waits for approval; acute goes straight to a purchase order. The rules live in BC, not in a web app." |
+| 5 | Tab **Order history** → click the line → timeline | "One list for the patient, filtered with one click, details on the side. The Purchase Module needed a tall row per line and a screen per job." |
+| 6 | Tab 2 (BC): **Carry Out Action Message** → *Ordered*, PO no. | "Procurement's side, in standard BC: the requisition worksheet." |
+| 7 | Tab 2: **Vendor confirms** | "The vendor's confirmation sets the expected date; the CPO sees it straight away." (Tab 1, Order history: *Expected*.) |
+| 8 | Tab 2: **Receive** | "Goods in. The line is Received, and the device shows on the patient." (Tab 1: **Received devices**.) |
+| 9 | Tab 1: **Consume from stock** → *Received for this job* → **+ Add** → **Post to job** | "Putting it on the patient's job is one click, or one scan with a real barcode scanner. Now it's cost on the job, ready for billing." |
+| 10 | Tab **Job summary** | "What's ordered, received and used for this patient's case, at a glance." |
+| 11 | Menu **Purchasing → Clinic Order History** → click the line → **Open in the patient's purchasing** | "And the clinic's whole picture: every order, delayed ones in red, one click back to the patient." |
+
+### For whom (pick the angle)
+
+- **Clinical audience:** steps 1–5 and 9: the CPO never leaves the patient; compare with today's EMR + purchasing web app.
+- **BC developers:** steps 4 and 6–8: every screen maps to standard BC (card page with FastTabs, list page with cues and
+  FactBox, requisition worksheet, purchase order, receipt); only the purchase-status read is an API.
+- **Decision makers:** the message above, steps 3, 5 and 11.
+
+### After the demo
+
+**↺ Reset demo** (tab 1, Demo on) puts everything back to a clean start.
 
 ## Behind the scenes (1 min, optional)
 
