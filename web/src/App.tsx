@@ -162,6 +162,8 @@ function Shell() {
       </aside>
       <main className="main">
         <TopBar />
+        {/* The page scrolls sideways inside here when it is wider than the window; the top bar never moves. */}
+        <div className="page">
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/patients" element={<PatientList />} />
@@ -192,6 +194,7 @@ function Shell() {
           <Route path="/integration" element={<Integration />} />
           <Route path="/audit" element={<Audit />} />
         </Routes>
+        </div>
       </main>
     </div>
     </SidebarContext.Provider>

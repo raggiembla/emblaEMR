@@ -97,6 +97,9 @@ input, select { font: inherit; padding: 0.45rem 0.65rem; border: 1px solid var(-
    top bar's right side (Demo switch, bell, user) always stays on screen. */
 .shell { grid-template-columns: 250px minmax(0, 1fr); }
 .main { max-width: 100%; overflow-x: clip; }
+/* Page content: scrolls sideways on its own when wider than the window (wide tables), never pushing the top bar out.
+   The padding/negative margin leaves room for Demo badges and focus rings at the edges. */
+.page { overflow-x: auto; padding: 12px 12px 6px; margin: -12px -12px -6px; }
 .nav-groups { gap: 0.35rem; }
 .nav-group-head {
   display: grid; grid-template-columns: 1fr auto auto; gap: 0.6rem; align-items: center; width: 100%;
