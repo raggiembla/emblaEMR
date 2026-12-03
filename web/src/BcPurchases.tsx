@@ -26,20 +26,20 @@ export const PURCHASING_PAGES = {
 export type PurchasingPage = keyof typeof PURCHASING_PAGES;
 
 /** Where an EMR button goes: the patient's Purchasing tab, on the job and page given. Stays inside the EMR. */
-export const purchasingLink = (patientId: string, jobNo: string, page: PurchasingPage) =>
-  `/patients/${patientId}/purchasing?job=${encodeURIComponent(jobNo)}&page=${page}`;
+export const purchasingLink = (patientId: string, jobNo: string, page: PurchasingPage, hcpcs?: string[]) =>
+  `/patients/${patientId}/purchasing?job=${encodeURIComponent(jobNo)}&page=${page}${hcpcs?.length ? `&hcpcs=${encodeURIComponent(hcpcs.join(','))}` : ''}`;
 
 /** The purchasing actions for one prescription (its BC job), where the CPO works: the order page and the patient screen.
  *  Replaces the three "↗" buttons that opened BC in a new window. Open job: order, consume, history; closed: history. */
-export function PurchasingActions({ patientId, jobNo, open = true, size = 'normal' }:
-  { patientId: string; jobNo: string; open?: boolean; size?: 'normal' | 'small' }) {
+export function PurchasingActions({ patientId, jobNo, open = true, size = 'normal', hcpcs }:
+  { patientId: string; jobNo: string; open?: boolean; size?: 'normal' | 'small'; hcpcs?: string[] }) {
   const { can } = useSession();
   if (!can('orders.read')) return null;
   const write = open && can('orders.write');
   const small = size === 'small';
   return (
     <div className={`pa ${small ? 'pa-small' : ''}`}>
-      {write && <Link className="pa-btn primary" to={purchasingLink(patientId, jobNo, 'order')} data-guide="3" title={`Order devices and components for BC job ${jobNo}`}>🛒 {small ? 'Order' : 'Order devices'}</Link>}
+      {write && <Link className="pa-btn primary" to={purchasingLink(patientId, jobNo, 'order', hcpcs)} data-guide="3" title={`Order devices and components for BC job ${jobNo}`}>🛒 {small ? 'Order' : 'Order devices'}</Link>}
       {write && <Link className="pa-btn" to={purchasingLink(patientId, jobNo, 'consume')} title="Take items from the clinic's shelf: scan them to the job">▥ {small ? 'From stock' : 'Consume from stock'}</Link>}
       <Link className="pa-btn" to={purchasingLink(patientId, jobNo, 'history')} title="Order history, job summary and received devices">☰ {small ? 'Orders' : 'Orders & devices'}</Link>
     </div>
@@ -50,7 +50,7 @@ export function PurchasingActions({ patientId, jobNo, open = true, size = 'norma
 // patient's BC jobs. The pages stay BC's (the selling point: no Purchase Module web app); the CPO just never leaves
 // the patient. embed=1 hides BC's brand line so the frame fits under the EMR's own header. ?job= and ?page= in the
 // EMR's URL pick the job and page, so buttons elsewhere in the EMR can land here.
-export interface PurchasingJob { jobNo: string; label: string; delivered: boolean }
+export interface PurchasingJob { jobNo: string; label: string; delivered: boolean; hcpcs?: string[] }
 
 export function PurchasingFrame({ jobs }: { jobs: PurchasingJob[] }) {
   const { session } = useSession();
@@ -66,7 +66,10 @@ export function PurchasingFrame({ jobs }: { jobs: PurchasingJob[] }) {
   const set = (k: string, v: string) => { const n = new URLSearchParams(params); n.set(k, v); setParams(n, { replace: true }); };
   const [file, hash] = PURCHASING_PAGES[page][0].split('#');
   const line = params.get('line'); // a purchase line to open in Order history (from the clinic's list)
-  const src = bcPage(file, { job, resource: resourceNo(session.user.name), embed: '1', guide: guide ? '1' : '0', ...(line ? { line } : {}) }) + (hash ? `#${hash}` : '');
+  // The prescription's billing codes: New order suggests devices for them ("By reimbursement code").
+  const hcpcs = params.get('hcpcs') ?? jobs.find((j) => j.jobNo === job)?.hcpcs?.join(',') ?? '';
+  const src = bcPage(file, { job, resource: resourceNo(session.user.name), embed: '1', guide: guide ? '1' : '0',
+    ...(line ? { line } : {}), ...(hcpcs ? { hcpcs } : {}) }) + (hash ? `#${hash}` : '');
   return (
     <div className="pf">
       <div className="pf-bar">

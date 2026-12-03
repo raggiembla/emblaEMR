@@ -110,6 +110,8 @@ export interface CatalogItem {
   unitPrice: number;
   inventory: number | null;
   tracking: 'serial' | 'none' | null;
+  /** 'hcpcs' = a billing code from BC (billed to the payer, no stock); 'item' = a finished good from stock. */
+  kind?: 'hcpcs' | 'item';
 }
 
 export interface OrderSummary {

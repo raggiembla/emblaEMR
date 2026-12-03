@@ -30,7 +30,7 @@ export function registerHcpcsRoutes(app, db) {
   const read = () => {
     const rows = db.prepare('SELECT * FROM hcpcs_tree ORDER BY sort, id').all();
     const catalogue = {};
-    for (const r of db.prepare("SELECT hcpcs, item_no AS itemNo, name FROM catalog_items WHERE hcpcs IS NOT NULL AND hcpcs <> '' ORDER BY item_no").all()) {
+    for (const r of db.prepare("SELECT hcpcs, item_no AS itemNo, name FROM catalog_items WHERE hcpcs IS NOT NULL AND hcpcs <> '' AND kind = 'item' ORDER BY item_no").all()) {
       (catalogue[r.hcpcs] ??= []).push({ itemNo: r.itemNo, name: r.name });
     }
     const last = rows.reduce((a, r) => (!a || r.updated_at > a.updated_at ? r : a), null);

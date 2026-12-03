@@ -36,7 +36,7 @@ export function registerOrderRoutes(app, db, integration) {
     ).get(id, tenantId);
     if (!o) throw new HttpError(404, 'Order not found');
     const items = db.prepare(
-      `SELECT oi.id, oi.item_no AS itemNo, c.name, c.hcpcs, c.category, c.tracking, oi.qty, oi.unit_price AS unitPrice,
+      `SELECT oi.id, oi.item_no AS itemNo, c.name, c.hcpcs, c.category, c.tracking, c.kind, oi.qty, oi.unit_price AS unitPrice,
               ROUND(oi.qty * oi.unit_price, 2) AS lineTotal
        FROM order_items oi JOIN catalog_items c ON c.item_no = oi.item_no WHERE oi.order_id = ? ORDER BY oi.id`,
     ).all(id);
@@ -117,12 +117,16 @@ export function registerOrderRoutes(app, db, integration) {
     next();
   };
 
+  // The BC item list. ?prescribe=1 (the prescription form) adds the billing codes (kind 'hcpcs'), codes first;
+  // without it only goods (UC-05 purchasing orders goods from vendors, never codes).
   app.get('/api/catalog', requirePermission('orders.read'), route((req) => {
     const type = req.query.type?.toString();
+    const prescribe = req.query.prescribe === '1';
+    const where = [type && 'order_type = ?', !prescribe && "kind = 'item'"].filter(Boolean);
     return db.prepare(
       `SELECT item_no AS itemNo, name, category, order_type AS type, hcpcs, unit_price AS unitPrice, inventory, tracking,
-              vendor, vendor_phone AS vendorPhone, manufacturer, unit_cost AS unitCost
-       FROM catalog_items ${type ? 'WHERE order_type = ?' : ''} ORDER BY item_no`,
+              vendor, vendor_phone AS vendorPhone, manufacturer, unit_cost AS unitCost, kind
+       FROM catalog_items ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY kind = 'item', item_no`,
     ).all(...(type ? [type] : []));
   }));
 

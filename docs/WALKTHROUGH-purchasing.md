@@ -47,7 +47,9 @@ You use two browser tabs:
    - **Side**: `Left`
    - **Diagnosis**: `History of lower limb amputation (situation) ★`
    - **Practitioner**: `Morgan Hale`
-3. In the item list below, find **Below-knee prosthesis, molded socket, endoskeletal** (PRO-1001) and set **Qty** to `1`.
+3. The list below has two parts: **Billing codes (HCPCS)**, what the payer is billed for, and **Finished goods from stock**.
+   In the search box above it type `L5981`, and set **Qty** `1` on the billing code **Energy-storing carbon foot**
+   (HCPCS L5981). The foot itself is ordered in Purchasing (step 4); the code is what goes on the bill.
 4. Bottom right: click **Create prescription** (once).
 
 **You should see:** a new page with the prescription's number at the top, e.g. **ORD-00006 · Prosthesis** with a pink
@@ -64,6 +66,9 @@ Central page:
 - a line of grey labels: **JOB** J000__ · **PAYER** Medicare · **CASE** ORD-000__ · **LOCATION** MAIN · **CPO** Morgan Hale
 - below it **five tabs**: **New order** (selected, blue) · Consume from stock · Order history · Job summary · Received devices
 - left: **Add products** (search and item list); right: **Basket** and **Delivery**.
+- under the search box: **Devices for this prescription's billing codes:** a blue chip **L5981 · Energy-storing carbon foot**.
+  The list shows the devices that carry that code (e.g. PRO-1102). **All items** removes the filter; typing in the search
+  box does too.
 
 Tip: the square button left of the top search bar hides the EMR menu and gives the page more room.
 
@@ -136,7 +141,9 @@ The device is now on the clinic's shelf (stock). Booking it to the patient's job
 1. Click the tab **Consume from stock**.
 2. In the box **Received for this job** you see the Balance Foot you received (its BC item no., e.g. 3100000097 for
    the L, 3100000098 for the LBR). Click **+ Add** on its row.
-   (In a clinic you would scan its barcode in the big **Scan barcode…** box; typing the item no. there works too.)
+   (In a clinic you would scan its barcode in the big **Scan barcode…** box; typing the item no. there works too.
+   With **Demo on**, *Example barcodes* under the box "scan" a plain EAN-13, a GS1 label with a lot and one with a
+   serial: the lot or serial comes from the label.)
 3. **You should see** a green message "<item no.> added." and on the right, under **Lines to post**, the Balance Foot,
    qty 1, "1 in stock".
 4. Click the blue **Post to job** (right, under the line).

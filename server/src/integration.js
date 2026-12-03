@@ -151,6 +151,9 @@ export function createIntegration(db) {
       orderCreated(order);
     }
     for (const item of order.items) {
+      // A billing code is billed (AddJobReimbursement below), not taken from stock: the device behind it reached the
+      // job through purchasing and Consume from stock.
+      if (item.kind === 'hcpcs') continue;
       if (item.tracking !== 'serial') {
         enqueue(order.id, 'job.itemUsage', { externalId: `${order.id}:item:${item.id}`, itemNo: item.itemNo, quantity: item.qty });
         continue;
@@ -348,12 +351,31 @@ export function createIntegration(db) {
            vendor = excluded.vendor, vendor_phone = excluded.vendor_phone, manufacturer = excluded.manufacturer, unit_cost = excluded.unit_cost`,
       );
       for (const i of items) {
+        // Only O&P goods fit a prescription (items BC made from catalog entries, kind 'supply', are not prescribed).
+        if (!['prosthesis', 'orthosis'].includes(i.orderType)) continue;
         upsert.run(i.no, i.description, i.itemCategory, i.orderType, i.hcpcs, i.unitPrice, i.inventory, i.tracking,
           i.vendor ?? null, i.vendorPhone ?? null, i.manufacturer ?? null, i.unitCost ?? null);
       }
+      // Billing codes (Jakob's GetItems: "HCPCS/reimbursement codes or finished goods"), priced from GetSalesPrices.
+      // The RETAIL price group is the list price; the insurer's share is worked out as before.
+      const [getItems, prices] = await Promise.all([bc('GET', '/cliniccommercial/getItems'), bc('GET', '/cliniccommercial/getSalesPrices')]);
+      const retail = new Map(prices.filter((p) => p.salesCode === 'RETAIL').map((p) => [p.itemNo, p.baseUnitPrice]));
+      const codeUpsert = db.prepare(
+        `INSERT INTO catalog_items (item_no, name, category, order_type, hcpcs, unit_price, inventory, tracking, kind)
+         VALUES (?, ?, ?, ?, ?, ?, NULL, 'none', 'hcpcs')
+         ON CONFLICT (item_no) DO UPDATE SET name = excluded.name, category = excluded.category, order_type = excluded.order_type,
+           hcpcs = excluded.hcpcs, unit_price = excluded.unit_price, inventory = NULL, tracking = 'none', kind = 'hcpcs'`,
+      );
+      let codes = 0;
+      for (const c of getItems.filter((x) => x.PriceCalcGroup === 'HCPCS')) {
+        const orderType = c.itemCatCode === 'L-PROS' ? 'prosthesis' : c.itemCatCode === 'L-ORTH' ? 'orthosis' : null;
+        if (!orderType || !retail.has(c.No)) continue;
+        codeUpsert.run(c.No, c.Description, c.itemCatDescription, orderType, c.No, retail.get(c.No));
+        codes++;
+      }
       state.catalogSyncedAt = now();
       state.catalogError = null;
-      return items.length;
+      return items.length + codes;
     } catch (e) {
       state.catalogError = e.message;
       throw e;

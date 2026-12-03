@@ -129,6 +129,9 @@ export function migrate(db) {
   for (const col of ['vendor TEXT', 'vendor_phone TEXT', 'manufacturer TEXT', 'unit_cost REAL']) {
     if (!columns.includes(col.split(' ')[0])) db.exec(`ALTER TABLE catalog_items ADD COLUMN ${col}`);
   }
+  // 3.12.2026: billing codes on the prescription. kind 'hcpcs' = a reimbursement code from BC's GetItems (billed to the
+  // payer, no stock: the device itself comes through purchasing and scanning); 'item' = a finished good from stock.
+  if (!columns.includes('kind')) db.exec("ALTER TABLE catalog_items ADD COLUMN kind TEXT NOT NULL DEFAULT 'item'");
 
   migratePatientDetails(db);
   migrateLmn(db);

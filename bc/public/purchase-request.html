@@ -29,6 +29,11 @@
             <button class="btn ghost" id="reload">↻ Refresh</button>
             <span class="count" id="found"></span>
           </div>
+          <!-- By reimbursement code: the prescription's billing codes (?hcpcs=L5981,L5673 from the EMR). -->
+          <div class="code-bar" id="codeBar" hidden>
+            <span class="muted small">Devices for this prescription's billing codes:</span>
+            <span id="codeChips"></span>
+          </div>
           <div class="tablewrap" style="max-height: calc(100vh - 360px)"><table class="plain">
             <thead><tr><th>No.</th><th>Description</th><th>Vendor</th><th>HCPCS</th><th class="num">Unit cost</th><th class="num">In stock</th><th></th></tr></thead>
             <tbody id="results"></tbody>
@@ -114,6 +119,24 @@
     const params = new URLSearchParams(location.search);
     const basket = new Map(); // key → { row, qty }
     let ctx = null;
+    // The prescription's billing codes (from the EMR); the first one filters the list until the CPO picks "All items".
+    const codes = (params.get('hcpcs') ?? '').split(',').map((c) => c.trim().toUpperCase()).filter(Boolean);
+    let code = codes[0] ?? '';
+    async function renderCodeChips() {
+      $('codeBar').hidden = !codes.length;
+      if (!codes.length) return;
+      const names = new Map((await getJson('/cliniccommercial/getItems')).map((i) => [i.No, i.Description]));
+      const chip = (label, value, title) => {
+        const b = el('button', label, `code-chip${code === value ? ' on' : ''}`);
+        b.title = title;
+        b.onclick = () => { code = value; renderCodeChips(); search(); };
+        return b;
+      };
+      $('codeChips').replaceChildren(
+        ...codes.map((c) => chip(`${c}${names.get(c) ? ` · ${names.get(c)}` : ''}`, c, `Items that carry billing code ${c}`)),
+        chip('All items', '', 'No billing code filter'),
+      );
+    }
 
     const say = (text, ok) => { $('msg').className = `msg ${ok ? 'ok' : 'err'}`; $('msg').textContent = text; };
     const pill = (status) => el('span', status, `pill s-${status.replace(/\s/g, '')}`);
@@ -126,6 +149,9 @@
       ctx = r;
       $('deliveryTo').replaceChildren(el('option', ''), ...r.deliveryTo.map((d) => el('option', d)));
       if (r.job.status !== 'Open') say(`Job ${r.job.no} is ${r.job.status}: no new requests can be sent for it.`);
+      // A typed search (?q=) starts without the code filter; otherwise the first billing code filters the list.
+      if (params.get('q')) code = '';
+      await renderCodeChips();
       await search();
       await loadLines();
     }
@@ -134,7 +160,7 @@
     async function search() {
       if (!ctx) return;
       const q = encodeURIComponent($('q').value.trim());
-      const r = await getJson(`/purchasing/request/search?q=${q}&vendor=${encodeURIComponent($('vendor').value)}&location=${encodeURIComponent(ctx.job.locationCode ?? 'MAIN')}`);
+      const r = await getJson(`/purchasing/request/search?q=${q}&vendor=${encodeURIComponent($('vendor').value)}&hcpcs=${encodeURIComponent(code)}&location=${encodeURIComponent(ctx.job.locationCode ?? 'MAIN')}`);
       if ($('vendor').options.length === 1) $('vendor').append(...r.vendors.map((v) => el('option', v)));
       const rows = r.rows.slice(0, 100).map((x) => {
         const tr = document.createElement('tr');
@@ -161,7 +187,9 @@
           el('td', x.inBc ? String(x.stock) : '–', `num ${x.inBc && x.stock <= 0 ? 'err' : ''}`), actions);
         return tr;
       });
-      $('results').replaceChildren(...(rows.length ? rows : [emptyRow(7, 'No items match. Not in BC or the catalog? Request it as a new item below.')]));
+      $('results').replaceChildren(...(rows.length ? rows : [emptyRow(7, code
+        ? `No item carries billing code ${code} yet. Choose "All items" above, or request it as a new item below.`
+        : 'No items match. Not in BC or the catalog? Request it as a new item below.')]));
       document.querySelector('.newitem-bar').classList.toggle('stand-out', !rows.length);
       const total = r.total ?? r.rows.length;
       $('found').textContent = `${total.toLocaleString('en-US')} found${total > rows.length ? ` · showing ${rows.length}, refine the search` : ''}`;
@@ -217,7 +245,11 @@
       $('lines').replaceChildren(...(rows.length ? rows : [emptyRow(9, 'No purchase requests for this job yet')]));
     }
 
-    $('q').oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(search, 200); };
+    // Typing searches everything: the billing code filter steps aside (most catalog items carry no HCPCS yet).
+    $('q').oninput = () => {
+      if (code && $('q').value.trim()) { code = ''; renderCodeChips(); }
+      clearTimeout(searchTimer); searchTimer = setTimeout(search, 200);
+    };
     $('vendor').onchange = search;
     $('clear').onclick = () => { basket.clear(); renderBasket(); };
     $('reload').onclick = () => { search(); loadLines(); };

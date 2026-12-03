@@ -62,6 +62,8 @@ export function registerPatientOverviewRoutes(app, db) {
                 (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.id) AS item_count,
                 (SELECT COUNT(*) FROM order_items oi JOIN catalog_items c ON c.item_no = oi.item_no WHERE oi.order_id = o.id AND (c.hcpcs IS NULL OR c.hcpcs = '')) AS no_hcpcs,
                 (SELECT COUNT(*) FROM order_measurements m WHERE m.order_id = o.id) AS measurements,
+                (SELECT GROUP_CONCAT(DISTINCT c.hcpcs) FROM order_items oi JOIN catalog_items c ON c.item_no = oi.item_no
+                  WHERE oi.order_id = o.id AND c.hcpcs IS NOT NULL AND c.hcpcs <> '') AS hcpcs_list,
                 (SELECT ROUND(SUM(oi.qty * oi.unit_price), 2) FROM order_items oi WHERE oi.order_id = o.id) AS total,
                 (SELECT status FROM lmn_evaluations l WHERE l.order_id = o.id ORDER BY l.id DESC LIMIT 1) AS lmn,
                 (SELECT MAX(at) FROM order_events e WHERE e.order_id = o.id AND e.type = 'status' AND e.status = 'delivered') AS delivered_at,
@@ -99,6 +101,8 @@ export function registerPatientOverviewRoutes(app, db) {
           deliveredAt: o.delivered_at,
           deliveryAt: o.delivery_at,
           total: o.total ?? 0,
+          // The prescription's billing codes: Purchasing's New order suggests devices for them.
+          hcpcs: o.hcpcs_list ? o.hcpcs_list.split(',') : [],
           claim: claim ? { id: claim.id, status: claim.status } : null,
           sentToBilling: !!claim && claim.status !== 'new',
           incomplete,

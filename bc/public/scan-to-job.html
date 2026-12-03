@@ -22,6 +22,11 @@
     .tracking input { flex: 1; min-width: 160px; font-size: 16px; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
     button.code { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; cursor: pointer; }
     button.code:hover { border-color: var(--accent); }
+    .scan-examples { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; padding: 8px 10px;
+      border: 1px dashed #f59e0b; border-radius: 8px; background: #fff4d6; }
+    .scan-examples[hidden] { display: none; }
+    #scanExampleChips { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+    .scan-examples .code-chip b { font-weight: 600; }
     details.card > summary { padding: 10px 14px; cursor: pointer; font-weight: 650; list-style: none; display: flex; gap: 10px; align-items: center; }
     details.card > summary::after { content: '⌄'; margin-left: auto; color: var(--muted); }
     details.card[open] > summary { border-bottom: 1px solid var(--line2); }
@@ -39,6 +44,8 @@
               <input id="scan" autocomplete="off" placeholder="Scan barcode…" autofocus>
               <button class="btn" id="scanBtn">Validate</button>
             </div>
+            <!-- Demo mode: example labels to "scan" (no scanner here); each shows a different kind of label. -->
+            <div class="scan-examples" id="scanExamples" hidden><span class="muted small">Example barcodes (click to scan):</span> <span id="scanExampleChips"></span></div>
             <div class="tracking" id="tracking" hidden>
               <div><b id="trkItem"></b> <span class="muted" id="trkHint"></span></div>
               <div class="row">
@@ -93,7 +100,7 @@
     </div>
   </main>
   <script type="module">
-    import { BASE, jobNo, resourceNo, renderShell } from './purchasing-shell.js';
+    import { BASE, guide, jobNo, resourceNo, renderShell } from './purchasing-shell.js';
     const api = (url, opts) => fetch(BASE + url, opts).then(async (r) => ({ ok: r.ok, ...(await r.json()) }));
     const getJson = (url) => fetch(BASE + url).then((r) => r.json());
     const $ = (id) => document.getElementById(id);
@@ -241,8 +248,29 @@
       $('posted').replaceChildren(...(rows.length ? rows.reverse() : [emptyRow(7, 'Nothing posted to this job yet')]));
     }
 
+    // Demo mode: three example labels under the scan box: a plain EAN-13 (item only), a GS1 label with a lot,
+    // a GS1 label with a serial. Clicking one is the same as scanning it.
+    function renderExamples(codes) {
+      $('scanExamples').hidden = !guide;
+      if (!guide) return;
+      const inStock = codes.filter((c) => c.stock > 0);
+      const picks = [
+        [inStock.find((c) => c.tracking === 'none' && c.itemNo.startsWith('ORT')), (c) => c.barcode, (c) => `EAN-13 · ${c.description}`],
+        [inStock.find((c) => c.tracking === 'lot' && c.gs1?.includes('(10)')), (c) => c.gs1, (c) => `GS1 with lot · ${c.description}`],
+        [inStock.find((c) => c.tracking === 'serial' && c.gs1?.includes('(21)')), (c) => c.gs1, (c) => `GS1 with serial · ${c.description}`],
+      ].filter(([c]) => c);
+      $('scanExampleChips').replaceChildren(...picks.map(([c, codeOf, label]) => {
+        const b = el('button', '', 'code-chip');
+        b.append(el('b', label(c)), el('span', ` ${codeOf(c)}`, 'mono'));
+        b.title = 'Click to scan this label';
+        b.onclick = () => { $('scan').value = codeOf(c); scan(codeOf(c)); };
+        return b;
+      }));
+    }
+
     async function loadCodes() {
       const codes = await getJson(`/purchasing/scan/testBarcodes?location=${encodeURIComponent(location_())}`);
+      renderExamples(codes);
       $('codes').replaceChildren(...codes.map((c) => {
         const tr = document.createElement('tr');
         const codeButton = (code, title) => { const b = el('button', code, 'code mono'); b.title = title; b.onclick = () => scan(code); return b; };

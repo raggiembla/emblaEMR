@@ -156,6 +156,13 @@ tr.group:hover td { background: var(--bg); }
   border-radius: 999px; background: #fff4d6; color: #7a4d00; font-size: 12px; font-weight: 600; }
 .ni-examples[hidden] { display: none; }
 .field-hint { color: var(--faint); font-size: 11.5px; line-height: 1.3; }
+/* By reimbursement code: the prescription's billing codes as chips */
+.code-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 14px; border-bottom: 1px solid var(--line2); background: var(--surface2); }
+.code-bar[hidden] { display: none; }
+#codeChips { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.code-chip { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 3px 10px; font-size: 12px; cursor: pointer; }
+.code-chip:hover { border-color: var(--accent); }
+.code-chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .st-Delayed, .st-Canceled, .s-Delayed, .s-Canceled { background: var(--bad-soft); color: var(--bad); }
 .tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--neutral-soft); color: var(--muted); margin-left: 6px; }
 .tag.acute { background: var(--bad-soft); color: var(--bad); }

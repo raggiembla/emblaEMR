@@ -733,9 +733,11 @@ app.get('/purchasing/request/search', route((req) => {
   const location = String(req.query.location ?? 'MAIN');
   // Words, in any order: each must appear (BC items: as a substring; catalog: as a word prefix, through FTS5).
   const words = q.match(/[\p{L}\p{N}][\p{L}\p{N}\-./]*/gu) ?? [];
+  // By reimbursement code (the prescription's HCPCS, e.g. L5981): only items that carry that billing code.
+  const code = String(req.query.hcpcs ?? '').trim().toUpperCase().slice(0, 10);
   const match = (r) => {
     const hay = [r.no, r.description, r.vendorItemNo, r.hcpcs, r.vendor].map((v) => String(v ?? '').toLowerCase()).join(' ');
-    return words.every((w) => hay.includes(w)) && (!vendor || r.vendor === vendor);
+    return words.every((w) => hay.includes(w)) && (!vendor || r.vendor === vendor) && (!code || (r.hcpcs ?? '').toUpperCase() === code);
   };
   const items = db.prepare('SELECT * FROM items ORDER BY no').all().map((i) => ({
     kind: 'item', no: i.no, entryNo: null, description: i.description, vendor: vendorFor(i), vendorItemNo: i.vendor_item_no ?? null,
@@ -748,13 +750,15 @@ app.get('/purchasing/request/search', route((req) => {
   let catalogRows; let catalogTotal;
   if (ftsQuery) {
     const from = `FROM catalog_fts f JOIN catalog_items c ON c.rowid = f.rowid
-      WHERE catalog_fts MATCH ? AND c.item_no IS NULL AND (? = '' OR c.vendor = ?)`;
-    catalogRows = db.prepare(`SELECT c.* ${from} ORDER BY bm25(catalog_fts, 10.0, 5.0, 1.0, 2.0, 1.0) LIMIT 200`).all(ftsQuery, vendor, vendor);
-    catalogTotal = db.prepare(`SELECT COUNT(*) AS n ${from}`).get(ftsQuery, vendor, vendor).n;
+      WHERE catalog_fts MATCH ? AND c.item_no IS NULL AND (? = '' OR c.vendor = ?) AND (? = '' OR upper(c.hcpcs) = ?)`;
+    const args = [ftsQuery, vendor, vendor, code, code];
+    catalogRows = db.prepare(`SELECT c.* ${from} ORDER BY bm25(catalog_fts, 10.0, 5.0, 1.0, 2.0, 1.0) LIMIT 200`).all(...args);
+    catalogTotal = db.prepare(`SELECT COUNT(*) AS n ${from}`).get(...args).n;
   } else {
-    const where = "WHERE item_no IS NULL AND (? = '' OR vendor = ?)";
-    catalogRows = db.prepare(`SELECT * FROM catalog_items ${where} ORDER BY source, entry_no LIMIT 200`).all(vendor, vendor);
-    catalogTotal = db.prepare(`SELECT COUNT(*) AS n FROM catalog_items ${where}`).get(vendor, vendor).n;
+    const where = "WHERE item_no IS NULL AND (? = '' OR vendor = ?) AND (? = '' OR upper(hcpcs) = ?)";
+    const args = [vendor, vendor, code, code];
+    catalogRows = db.prepare(`SELECT * FROM catalog_items ${where} ORDER BY source, entry_no LIMIT 200`).all(...args);
+    catalogTotal = db.prepare(`SELECT COUNT(*) AS n FROM catalog_items ${where}`).get(...args).n;
   }
   const catalog = catalogRows.map((c) => ({
     kind: 'catalog', no: null, entryNo: c.entry_no, description: c.description, vendor: c.vendor, vendorItemNo: c.vendor_item_no,

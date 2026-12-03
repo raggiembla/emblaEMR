@@ -23,6 +23,7 @@ interface Rx {
   practitioner: string | null; createdAt: string; deliveredAt: string | null; deliveryAt: string | null; total: number;
   claim: { id: number; status: string } | null; sentToBilling: boolean; incomplete: string[];
   bc: { jobNo: string | null; state: 'failed' | 'pending' | 'open' | 'none' };
+  hcpcs: string[];
 }
 interface PatientPo {
   id: string; poNo: string; dateOrdered: string | null; createdAt: string; manualStatus: string; bcStatus: string; bcState: string | null;
@@ -140,7 +141,7 @@ export default function PatientChart() {
                   {rx.deliveryAt && !rx.deliveredAt && <div className="pc-projected">Projected Delivery: {rx.deliveryAt.slice(0, 10)}</div>}
                   {rx.bc.jobNo && (
                     <div className="pc-order-bc">
-                      <PurchasingActions patientId={p.id} jobNo={rx.bc.jobNo} open={!rx.deliveredAt} size="small" />
+                      <PurchasingActions patientId={p.id} jobNo={rx.bc.jobNo} open={!rx.deliveredAt} size="small" hcpcs={rx.hcpcs} />
                       <BcPurchaseStatuses jobNo={rx.bc.jobNo} compact />
                       <BcJobItems jobNo={rx.bc.jobNo} />
                     </div>
@@ -174,7 +175,7 @@ export default function PatientChart() {
               <Route path="purchase-orders" element={<PurchaseOrders ov={o} patientId={p.id} />} />
               <Route path="item-history" element={<ItemHistory ov={o} />} />
               <Route path="purchasing" element={o ? <PurchasingFrame jobs={(o.prescriptions ?? []).filter((rx) => rx.bc.jobNo)
-                .map((rx) => ({ jobNo: rx.bc.jobNo as string, label: `${rx.name} (Rx ${rx.orderNo})`, delivered: !!rx.deliveredAt }))} /> : <Status error={ov.error} loading={ov.loading} />} />
+                .map((rx) => ({ jobNo: rx.bc.jobNo as string, label: `${rx.name} (Rx ${rx.orderNo})`, delivered: !!rx.deliveredAt, hcpcs: rx.hcpcs }))} /> : <Status error={ov.error} loading={ov.loading} />} />
             </Routes>
           </div>
         </div>

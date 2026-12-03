@@ -95,7 +95,8 @@ export default function OrderDetail() {
         {o.erp.jobNo && (
           <div className="pa-header">
             <span className="muted small">Purchasing · BC job <span className="mono">{o.erp.jobNo}</span></span>
-            <PurchasingActions patientId={o.patientId} jobNo={o.erp.jobNo} open={!closed} />
+            <PurchasingActions patientId={o.patientId} jobNo={o.erp.jobNo} open={!closed}
+              hcpcs={[...new Set(o.items.map((i) => i.hcpcs).filter((h): h is string => !!h))]} />
           </div>
         )}
       </header>

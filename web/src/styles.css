@@ -140,6 +140,10 @@ input, select { font: inherit; padding: 0.45rem 0.65rem; border: 1px solid var(-
 .demo-switch[aria-checked='true'] { border-color: #f59e0b; background: #fff4d6; color: #7a4d00; }
 .demo-switch[aria-checked='true'] .track { background: #f59e0b; }
 .demo-switch[aria-checked='true'] .knob { left: 16px; }
+/* Prescription form: billing codes and goods */
+.rx-find { display: flex; gap: 0.8rem; align-items: center; margin: 0.6rem 0; flex-wrap: wrap; }
+.rx-find input { flex: 1 1 280px; max-width: 420px; padding: 0.4rem 0.6rem; }
+tr.rx-group td { background: #eef3f9; padding-top: 0.45rem; padding-bottom: 0.45rem; }
 /* Demo steps: the walkthrough in a dialog */
 .demo-steps { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 999px; padding: 0.3rem 0.8rem;
   font-size: 0.8rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
