@@ -158,6 +158,21 @@ Click the tab **Job summary**.
    You land on Lucie Davis → Purchasing, on that line.
 4. Left menu: **Purchasing** → **New Order BC** lists open prescriptions; **🛒 Order devices** on a row is the same as step 3.
 
+## Extra: an item that isn't in the catalog (UC-06)
+
+1. Tab A, Purchasing → **New order**: search something that doesn't exist, e.g. `softer insert` → "0 found" and a yellow bar
+   **Can't find it? ＋ Request a new item**. Click it.
+2. Fill in: Description `Custom socket insert, soft`, Vendor `Acme O&P`, Vendor item no. `CSI-77`, Expected cost `300`,
+   Tracking `Serial no.`, Why `Patient needs a softer insert` → **Add to basket** → **Send order**.
+3. **You should see** the line as **Pending Item Creation** (yellow) in *Purchase requests for this job* and in
+   **Order history** (cue *New item pending*).
+4. Tab B (BC back office, Purchasing): section **New item requests (Master data)**: your request → **Approve**.
+   BC creates the item (no. `NI-00001`); the line goes on as **To Be Ordered** → continue with step 6.
+   (**Reject** asks for a reason and cancels the line.)
+
+BC decides by itself before that: a vendor item no. that BC or the catalog already has (try `BSP0122L`) uses that item;
+a **One-time purchase** up to $500 is bought as a catalog item without new master data.
+
 ## 12. Optional: deliver the prescription
 
 1. Open the prescription (tab A: Lucie Davis → left, click its name, or **Work in Progress** → the ORD no.).

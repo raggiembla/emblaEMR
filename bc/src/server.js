@@ -657,14 +657,18 @@ const requestLineJson = (l) => ({
   acute: !!l.acute, orderedOnWebsite: !!l.ordered_on_website, sentToVendor: l.po_no ? l.sent_to_vendor !== 0 : null,
   promisedDate: l.promised_date ?? null, receivedAt: l.received_at ?? null, orderDate: l.po_created_at ?? null,
   createdAt: l.created_at, updatedAt: l.updated_at,
+  newItemRequest: l.nir_no ? { no: l.nir_no, status: l.nir_status } : null,
 });
 
 const REQUEST_LINES_SQL = `
   SELECT l.*, r.job_no, r.resource_no, r.patient_id, r.location, r.delivery_to, r.delivery_note, r.requested_date, r.acute,
-         r.ordered_on_website, i.description, i.vendor_item_no, i.order_type, i.vendor AS item_vendor,
+         r.ordered_on_website, COALESCE(i.description, n.description) AS description,
+         COALESCE(i.vendor_item_no, n.vendor_item_no) AS vendor_item_no, i.order_type, COALESCE(i.vendor, n.vendor) AS item_vendor,
+         n.no AS nir_no, n.status AS nir_status,
          p.status AS po_status, p.promised_date, p.received_at, p.sent_to_vendor, p.created_at AS po_created_at
   FROM purchase_request_lines l JOIN purchase_requests r ON r.no = l.request_no
-  LEFT JOIN items i ON i.no = l.item_no LEFT JOIN purchase_orders p ON p.no = l.po_no`;
+  LEFT JOIN items i ON i.no = l.item_no LEFT JOIN purchase_orders p ON p.no = l.po_no
+  LEFT JOIN new_item_requests n ON n.line_id = l.id`;
 
 const requestLines = (where = '', ...args) =>
   db.prepare(`${REQUEST_LINES_SQL} ${where} ORDER BY l.id DESC`).all(...args)
@@ -693,7 +697,7 @@ function itemFromCatalog(entryNo) {
     `INSERT INTO items (no, description, item_category, order_type, hcpcs, unit_price, tracking, reorder_point, reorder_qty, vendor_item_no, vendor)
      VALUES (?, ?, ?, ?, ?, ?, ?, -1, 1, ?, ?)`,
   ).run(no, c.description, c.item_category, c.order_type, c.hcpcs, round(c.unit_cost / 0.55), c.tracking, c.vendor_item_no,
-    c.source === 'profisee' ? c.vendor : null);
+    c.source === 'profisee' || c.source === 'request' ? c.vendor : null);
   db.prepare("INSERT OR IGNORE INTO item_stock VALUES (?, 'MAIN', 0)").run(no);
   db.prepare('INSERT OR IGNORE INTO item_references (reference_no, item_no) VALUES (?, ?)').run(barcodeFor(no), no);
   db.prepare('UPDATE catalog_items SET item_no = ? WHERE entry_no = ?').run(no, c.entry_no);
@@ -779,23 +783,138 @@ app.post('/purchasing/requests', route((req) => {
     ).run(no, request.job_no, request.resource_no, request.patient_id, request.location, request.delivery_to, request.delivery_note,
       request.requested_date, request.acute, request.ordered_on_website, ts);
     for (const line of b.lines) {
+      if (line.newItem) { newItemLine(request, line, ts); continue; }
       const itemNo = line.catalogEntryNo ? itemFromCatalog(line.catalogEntryNo) : line.itemNo;
-      const item = db.prepare('SELECT * FROM items WHERE no = ?').get(itemNo ?? '');
-      if (!item) throw new HttpError(400, `Item ${itemNo} does not exist`);
-      const qty = Number(line.quantity);
-      if (!Number.isInteger(qty) || qty < 1) throw new HttpError(400, `Quantity for ${item.no} must be a whole number of 1 or more`);
-      // The cost is BC's agreed purchase cost; the CPO does not set prices.
-      const problem = lineProblem({ itemNo: item.no, quantity: qty, unitCost: unitCostOf(item) });
-      const r = db.prepare(
-        `INSERT INTO purchase_request_lines (request_no, item_no, qty, unit_cost, status, reason, created_at, updated_at)
-         VALUES (?, ?, ?, ?, 'Requested', ?, ?, ?)`,
-      ).run(no, item.no, Number.isFinite(qty) ? qty : 0, unitCostOf(item), problem, ts, ts);
-      if (problem) db.prepare("UPDATE purchase_request_lines SET status = 'On Hold' WHERE id = ?").run(r.lastInsertRowid);
-      else routeLine(r.lastInsertRowid, request);
+      addItemLine(request, itemNo, Number(line.quantity), ts);
     }
     return { requestNo: no, lines: requestLines('WHERE l.request_no = ?', no) };
   });
 }));
+
+/** A line for an item BC has: checked against the clinic's rules (On Hold) or routed. Returns the line id. */
+function addItemLine(request, itemNo, qty, ts, note = null) {
+  const item = db.prepare('SELECT * FROM items WHERE no = ?').get(itemNo ?? '');
+  if (!item) throw new HttpError(400, `Item ${itemNo} does not exist`);
+  if (!Number.isInteger(qty) || qty < 1) throw new HttpError(400, `Quantity for ${item.no} must be a whole number of 1 or more`);
+  // The cost is BC's agreed purchase cost; the CPO does not set prices.
+  const problem = lineProblem({ itemNo: item.no, quantity: qty, unitCost: unitCostOf(item) });
+  const r = db.prepare(
+    `INSERT INTO purchase_request_lines (request_no, item_no, qty, unit_cost, status, reason, created_at, updated_at)
+     VALUES (?, ?, ?, ?, 'Requested', ?, ?, ?)`,
+  ).run(request.no, item.no, qty, unitCostOf(item), problem, ts, ts);
+  const id = Number(r.lastInsertRowid);
+  if (problem) db.prepare("UPDATE purchase_request_lines SET status = 'On Hold' WHERE id = ?").run(id);
+  else routeLine(id, request);
+  // A note (e.g. why BC used an existing item) is kept when the line isn't on hold for a rule.
+  if (note && !problem) db.prepare('UPDATE purchase_request_lines SET reason = ? WHERE id = ?').run(note, id);
+  return id;
+}
+
+// ---- UC-06 Item not in catalogue (3.12.2026, BC option) ----
+// The CPO can't find the item and describes it on the request line (newItem). BC decides, by its own rules:
+//   1. the vendor item no. is already a BC item or a catalog (Profisee) entry → that item is used (duplicate check)
+//   2. one-time purchase within ONE_TIME_LIMIT → a catalog (nonstock) item, no new master data
+//   3. otherwise → a New Item Request for the Master data team; the line waits as 'Pending Item Creation'
+// Assumptions until the open questions are answered (who approves, the one-time limit, which fields are required).
+const ONE_TIME_LIMIT = 500;
+const TRACKING = ['none', 'lot', 'serial'];
+
+function newItemLine(request, line, ts) {
+  const n = line.newItem ?? {};
+  const qty = Number(line.quantity);
+  if (!Number.isInteger(qty) || qty < 1) throw new HttpError(400, 'Quantity for a new item must be a whole number of 1 or more');
+  const missing = [['description', 'description'], ['vendor', 'vendor'], ['vendorItemNo', 'vendor item no.'], ['unitCost', 'expected cost'], ['tracking', 'tracking']]
+    .filter(([k]) => n[k] === undefined || n[k] === null || String(n[k]).trim() === '').map(([, label]) => label);
+  if (missing.length) throw new HttpError(400, `New item "${n.description ?? ''}": ${missing.join(', ')} required`);
+  const unitCost = Number(n.unitCost);
+  if (!(unitCost > 0)) throw new HttpError(400, 'Expected cost must be more than 0');
+  if (!TRACKING.includes(n.tracking)) throw new HttpError(400, `Tracking must be one of: ${TRACKING.join(', ')}`);
+  const vin = String(n.vendorItemNo).trim().slice(0, 40);
+  const text = (v, max = 100) => (v === undefined || v === null || String(v).trim() === '' ? null : String(v).trim().slice(0, max));
+
+  // 1. Duplicate check on the vendor item no.: an item BC has, or an entry in the catalog.
+  const existing = db.prepare('SELECT no FROM items WHERE lower(vendor_item_no) = lower(?)').get(vin);
+  const entry = !existing && db.prepare('SELECT entry_no FROM catalog_items WHERE item_no IS NULL AND lower(vendor_item_no) = lower(?) LIMIT 1').get(vin);
+  if (existing || entry) {
+    const itemNo = existing ? existing.no : itemFromCatalog(entry.entry_no);
+    return addItemLine(request, itemNo, qty, ts, `Already in ${existing ? 'BC' : 'the catalog'}: used item ${itemNo} (vendor item no. ${vin})`);
+  }
+
+  // 2. One-time purchase: a nonstock (catalog) item, standard BC, no new master data.
+  if (n.oneTime && unitCost * qty <= ONE_TIME_LIMIT) {
+    const entryNo = `OT-${String(db.prepare("SELECT COUNT(*) AS n FROM catalog_items WHERE source = 'request'").get().n + 1).padStart(5, '0')}`;
+    db.prepare(
+      `INSERT INTO catalog_items (entry_no, vendor_item_no, description, vendor, manufacturer, item_category, order_type, hcpcs, unit_cost, tracking, item_no, source)
+       VALUES (?, ?, ?, ?, ?, ?, 'supply', ?, ?, ?, NULL, 'request')`,
+    ).run(entryNo, vin, text(n.description), text(n.vendor), text(n.manufacturer), text(n.category) ?? 'One-time purchase', text(n.hcpcs, 10), unitCost, n.tracking);
+    return addItemLine(request, itemFromCatalog(entryNo), qty, ts, `One-time purchase (catalog item ${entryNo}, no new master data)`);
+  }
+
+  // 3. A New Item Request: the line waits, without an item no., for the Master data team.
+  const nir = nextNo('new_item_requests', 'NIR-');
+  const r = db.prepare(
+    `INSERT INTO purchase_request_lines (request_no, item_no, qty, unit_cost, status, reason, created_at, updated_at)
+     VALUES (?, NULL, ?, ?, 'Pending Item Creation', ?, ?, ?)`,
+  ).run(request.no, qty, unitCost, `Waiting for the Master data team (${nir})`, ts, ts);
+  db.prepare(
+    `INSERT INTO new_item_requests (no, line_id, description, vendor, vendor_item_no, manufacturer, unit_cost, category, hcpcs, tracking,
+                                    one_time, reason, status, requested_by, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?, ?)`,
+  ).run(nir, Number(r.lastInsertRowid), text(n.description), text(n.vendor), vin, text(n.manufacturer), unitCost, text(n.category),
+    text(n.hcpcs, 10), n.tracking, n.oneTime ? 1 : 0, text(n.reason, 200), request.resource_no, ts);
+  return Number(r.lastInsertRowid);
+}
+
+const nirJson = (n) => ({
+  no: n.no, lineId: n.line_id, requestNo: n.request_no ?? null, jobNo: n.job_no ?? null, requestedBy: n.requested_by,
+  description: n.description, vendor: n.vendor, vendorItemNo: n.vendor_item_no, manufacturer: n.manufacturer, unitCost: n.unit_cost,
+  quantity: n.qty ?? null, category: n.category, hcpcs: n.hcpcs, tracking: n.tracking, oneTime: !!n.one_time, reason: n.reason,
+  status: n.status, itemNo: n.item_no, decisionNote: n.decision_note, createdAt: n.created_at, decidedAt: n.decided_at,
+});
+const NIR_SQL = `SELECT n.*, l.request_no, l.qty, r.job_no FROM new_item_requests n
+  JOIN purchase_request_lines l ON l.id = n.line_id JOIN purchase_requests r ON r.no = l.request_no`;
+const getNir = (no) => {
+  const n = db.prepare(`${NIR_SQL} WHERE n.no = ?`).get(no);
+  if (!n) throw new HttpError(404, `New item request ${no} does not exist`);
+  return n;
+};
+
+// The Master data team's list (BC back office, Purchasing tab).
+app.get('/purchasing/newItemRequests', route(() =>
+  db.prepare(`${NIR_SQL} ORDER BY n.status = 'Pending' DESC, n.created_at DESC LIMIT 200`).all().map(nirJson)));
+
+// Approve: BC creates the item (and, in real life, syncs it to Profisee); the waiting line then routes like any line.
+app.post('/purchasing/newItemRequests/:no/approve', route((req) => transaction(() => {
+  const n = getNir(req.params.no);
+  if (n.status !== 'Pending') throw new HttpError(409, `${n.no} is already ${n.status}`);
+  const itemNo = `NI-${String(db.prepare("SELECT COUNT(*) AS c FROM items WHERE no LIKE 'NI-%'").get().c + 1).padStart(5, '0')}`;
+  db.prepare(
+    `INSERT INTO items (no, description, item_category, order_type, hcpcs, unit_price, tracking, reorder_point, reorder_qty, vendor_item_no, vendor)
+     VALUES (?, ?, ?, 'supply', ?, ?, ?, -1, 1, ?, ?)`,
+  ).run(itemNo, n.description, n.category ?? 'New item', n.hcpcs, round(n.unit_cost / 0.55), n.tracking, n.vendor_item_no, n.vendor);
+  db.prepare("INSERT OR IGNORE INTO item_stock VALUES (?, 'MAIN', 0)").run(itemNo);
+  db.prepare('INSERT OR IGNORE INTO item_references (reference_no, item_no) VALUES (?, ?)').run(barcodeFor(itemNo), itemNo);
+  db.prepare("UPDATE new_item_requests SET status = 'Approved', item_no = ?, decision_note = ?, decided_at = ? WHERE no = ?")
+    .run(itemNo, 'Item created in BC; synced to Profisee (simulated)', now(), n.no);
+  // The waiting line gets the item and goes on: the clinic's rules, then the worksheet or a PO at once.
+  const request = db.prepare('SELECT * FROM purchase_requests WHERE no = ?').get(n.request_no);
+  const problem = lineProblem({ itemNo, quantity: n.qty, unitCost: n.unit_cost });
+  db.prepare("UPDATE purchase_request_lines SET item_no = ?, status = 'Requested', reason = ?, updated_at = ? WHERE id = ?").run(itemNo, problem, now(), n.line_id);
+  if (problem) db.prepare("UPDATE purchase_request_lines SET status = 'On Hold' WHERE id = ?").run(n.line_id);
+  else routeLine(n.line_id, request);
+  return nirJson(getNir(n.no));
+})));
+
+// Reject: the line is canceled with the Master data team's reason (e.g. "use item 10-1234").
+app.post('/purchasing/newItemRequests/:no/reject', route((req) => transaction(() => {
+  const n = getNir(req.params.no);
+  if (n.status !== 'Pending') throw new HttpError(409, `${n.no} is already ${n.status}`);
+  const reason = String(req.body?.reason ?? '').trim().slice(0, 200);
+  if (!reason) throw new HttpError(400, 'Give a reason, e.g. which existing item to use');
+  db.prepare("UPDATE new_item_requests SET status = 'Rejected', decision_note = ?, decided_at = ? WHERE no = ?").run(reason, now(), n.no);
+  db.prepare("UPDATE purchase_request_lines SET status = 'Canceled', reason = ?, updated_at = ? WHERE id = ?").run(`New item rejected: ${reason}`, now(), n.line_id);
+  return nirJson(getNir(n.no));
+})));
 
 // ---- Clinic Purchasing workspace (1.12.2026): Order history, Job summary, Received devices ----
 // Replaces the remaining Purchase Module (ForMotion) screens with one BC page, /purchasing.html?job=&resource=.
@@ -868,8 +987,10 @@ app.post('/purchasing/requestLines/:id/release', route((req) => {
 
 app.post('/purchasing/requestLines/:id/cancel', route((req) => {
   const l = requestLine(req.params.id);
-  if (!['Requested', 'On Hold', 'To Be Ordered'].includes(l.status)) throw new HttpError(409, `Line is ${l.status}; it can no longer be canceled`);
+  if (!['Requested', 'On Hold', 'To Be Ordered', 'Pending Item Creation'].includes(l.status)) throw new HttpError(409, `Line is ${l.status}; it can no longer be canceled`);
   db.prepare("UPDATE purchase_request_lines SET status = 'Canceled', updated_at = ? WHERE id = ?").run(now(), l.id);
+  // A waiting new item request goes with it, so the Master data team doesn't create an item nobody needs.
+  db.prepare("UPDATE new_item_requests SET status = 'Rejected', decision_note = 'Canceled by the clinic', decided_at = ? WHERE line_id = ? AND status = 'Pending'").run(now(), l.id);
   return requestLineJson({ ...requestLine(l.id), vendor: vendorFor(l) });
 }));
 
@@ -1536,6 +1657,11 @@ app.post('/purchasing/demo/reset', route((req) => {
     }
     const used = db.prepare(`SELECT * FROM job_ledger_entries WHERE job_no IN ${inJobs}`).all(...jobs);
     for (const e of used) db.prepare('UPDATE item_stock SET qty = qty + ? WHERE item_no = ? AND location = ?').run(e.qty, e.item_no, e.location);
+    // UC-06: new item requests on those lines, and the items they created.
+    const nirItems = db.prepare(`SELECT item_no FROM new_item_requests WHERE item_no IS NOT NULL AND line_id IN (SELECT id FROM purchase_request_lines
+      WHERE request_no IN (SELECT no FROM purchase_requests WHERE job_no IN ${inJobs} OR created_at >= ?))`).all(...jobs, since).map((r) => r.item_no);
+    db.prepare(`DELETE FROM new_item_requests WHERE line_id IN (SELECT id FROM purchase_request_lines
+      WHERE request_no IN (SELECT no FROM purchase_requests WHERE job_no IN ${inJobs} OR created_at >= ?))`).run(...jobs, since);
     db.prepare(`DELETE FROM purchase_request_lines WHERE request_no IN (SELECT no FROM purchase_requests WHERE job_no IN ${inJobs} OR created_at >= ?)`).run(...jobs, since);
     db.prepare(`DELETE FROM purchase_requests WHERE job_no IN ${inJobs} OR created_at >= ?`).run(...jobs, since);
     for (const p of pos) db.prepare('DELETE FROM purchase_orders WHERE no = ?').run(p.no);
@@ -1543,12 +1669,14 @@ app.post('/purchasing/demo/reset', route((req) => {
       db.prepare(`DELETE FROM ${t} WHERE job_no IN ${inJobs}`).run(...jobs);
     }
     db.prepare(`DELETE FROM jobs WHERE no IN ${inJobs}`).run(...jobs);
-    const made = db.prepare("SELECT item_no FROM catalog_items WHERE item_no IS NOT NULL AND source = 'profisee'").all().map((r) => r.item_no);
+    const made = [...db.prepare("SELECT item_no FROM catalog_items WHERE item_no IS NOT NULL AND source IN ('profisee', 'request')").all().map((r) => r.item_no), ...nirItems];
     for (const no of made) {
       for (const t of ['item_stock', 'item_references', 'sales_prices']) db.prepare(`DELETE FROM ${t} WHERE item_no = ?`).run(no);
       db.prepare('DELETE FROM items WHERE no = ?').run(no);
     }
     db.prepare("UPDATE catalog_items SET item_no = NULL WHERE source = 'profisee' AND item_no IS NOT NULL").run();
+    // One-time purchases' catalog entries were made by the demo too.
+    db.prepare("DELETE FROM catalog_items WHERE source = 'request'").run();
     console.log(`Demo reset since ${since}: ${jobs.length} job(s), ${pos.length} PO(s), ${made.length} item(s); backup ${backup}`);
     return { since, jobs, purchaseOrders: pos.map((p) => p.no), itemsRemoved: made, stockReversed: { receipts: pos.filter((x) => x.status === 'Received').length, postings: used.length }, backup };
   });

@@ -95,7 +95,7 @@
     const d10 = (s) => (s ? String(s).slice(0, 10) : '');
     const params = new URLSearchParams(location.search);
     const RETURNS_URL = 'https://apps.powerapps.com/'; // placeholder for the Return app (Power App), per Einar 20.11
-    const STATUSES = ['Requested', 'On Hold', 'To Be Ordered', 'Ordered', 'Delayed', 'Received', 'Canceled'];
+    const STATUSES = ['Requested', 'Pending Item Creation', 'On Hold', 'To Be Ordered', 'Ordered', 'Delayed', 'Received', 'Canceled'];
     const VIEWS = ['history', 'job', 'devices'];
 
     const state = { scope: params.get('scope') ?? 'patient', data: null, cue: '', sort: { k: 'createdAt', dir: 'desc' }, selected: Number(params.get('line')) || null };
@@ -134,6 +134,7 @@
       { key: 'open', label: 'Open lines', test: (l) => !['Received', 'Canceled'].includes(l.status) },
       { key: 'tbo', label: 'To be ordered', test: (l) => l.status === 'To Be Ordered' || l.status === 'Requested' },
       { key: 'hold', label: 'On hold', test: (l) => l.status === 'On Hold', cls: 'warn' },
+      { key: 'newitem', label: 'New item pending', test: (l) => l.status === 'Pending Item Creation', cls: 'warn' },
       { key: 'delayed', label: 'Delayed', test: (l) => l.delayed, cls: 'bad' },
       { key: 'unconfirmed', label: 'Awaiting vendor date', test: (l) => l.status === 'Ordered' && !l.promisedDate },
       { key: 'received', label: 'Received', test: (l) => l.status === 'Received', cls: 'good' },
@@ -229,6 +230,8 @@
       add('Status', l.displayStatus); add('Item no.', l.itemNo); add('Vendor item no.', l.vendorItemNo); add('Vendor', l.vendor);
       add('Quantity', `${l.quantity} PCS`); add('Unit cost', money(l.unitCost)); add('Amount', money(l.lineAmount));
       add('Job', l.jobNo); add('CPO', resName(l.resourceNo)); add('Request', l.requestNo); add('Purchase order', l.poNo);
+      add('New item request', l.newItemRequest ? `${l.newItemRequest.no} · ${l.newItemRequest.status}` : null);
+      add('Note', l.reason && l.status !== 'On Hold' ? l.reason : null);
       add('Delivery', l.deliveryTo); add('Instructions', l.deliveryNote);
       add('Sent to vendor', l.poNo ? (l.sentToVendor ? 'Yes' : 'No, ordered on website') : null);
       const steps = [

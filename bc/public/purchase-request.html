@@ -33,6 +33,28 @@
             <thead><tr><th>No.</th><th>Description</th><th>Vendor</th><th>HCPCS</th><th class="num">Unit cost</th><th class="num">In stock</th><th></th></tr></thead>
             <tbody id="results"></tbody>
           </table></div>
+          <div class="body newitem-bar">Can't find it? <button class="act" id="newItemOpen">＋ Request a new item</button>
+            <span class="faint small">BC checks if it already exists, buys it once, or asks the Master data team to create it.</span></div>
+        </div>
+
+        <!-- UC-06 Item not in catalogue: the CPO describes the item; BC decides what happens (see server.js newItemLine). -->
+        <div class="card" id="newItemCard" hidden>
+          <div class="head"><h2>Request a new item</h2><span class="faint small">Not in BC or the catalog. Fields with * are required.</span>
+            <div class="spacer"></div><button class="act" id="niCancel">Close</button></div>
+          <div class="body form newitem-form">
+            <label class="wide">Description *<input id="niDesc" maxlength="100" placeholder="What the item is, as on the vendor's quote"></label>
+            <label>Vendor *<input id="niVendor" maxlength="100" placeholder="e.g. Acme O&amp;P"></label>
+            <label>Vendor item no. *<input id="niVin" maxlength="40" placeholder="The vendor's part no."></label>
+            <label>Manufacturer<input id="niMfr" maxlength="100"></label>
+            <label>Expected cost (USD) *<input id="niCost" type="number" min="0" step="0.01"></label>
+            <label>Quantity<input id="niQty" type="number" min="1" step="1" value="1"></label>
+            <label>Tracking *<select id="niTracking"><option value="none">None</option><option value="lot">Lot no.</option><option value="serial">Serial no.</option></select></label>
+            <label>Category<input id="niCategory" maxlength="60" placeholder="e.g. Prosthetic component"></label>
+            <label>HCPCS<input id="niHcpcs" maxlength="10" placeholder="e.g. L5673"></label>
+            <label class="check wide"><input id="niOneTime" type="checkbox"><div>One-time purchase<span>Buy it just this once, without creating a new item (up to $500 a line)</span></div></label>
+            <label class="wide">Why is it needed?<input id="niReason" maxlength="200" placeholder="For the Master data team"></label>
+            <div class="wide"><button class="btn primary" id="niAdd">Add to basket</button></div>
+          </div>
         </div>
 
         <div class="card">
@@ -125,7 +147,8 @@
           el('td', x.inBc ? String(x.stock) : '–', `num ${x.inBc && x.stock <= 0 ? 'err' : ''}`), actions);
         return tr;
       });
-      $('results').replaceChildren(...(rows.length ? rows : [emptyRow(7, 'No items match')]));
+      $('results').replaceChildren(...(rows.length ? rows : [emptyRow(7, 'No items match. Not in BC or the catalog? Request it as a new item below.')]));
+      document.querySelector('.newitem-bar').classList.toggle('stand-out', !rows.length);
       const total = r.total ?? r.rows.length;
       $('found').textContent = `${total.toLocaleString('en-US')} found${total > rows.length ? ` · showing ${rows.length}, refine the search` : ''}`;
     }
@@ -144,7 +167,8 @@
         rm.onclick = () => { basket.delete(key); renderBasket(); };
         const a = el('td', '', 'num'); a.append(rm);
         const item = el('td', '', 'wrap');
-        item.append(el('div', b.row.description), el('div', b.row.no ?? `${b.row.vendorItemNo} · new in BC`, 'small muted mono'));
+        item.append(el('div', b.row.description),
+          el('div', b.row.no ?? `${b.row.vendorItemNo} · ${b.row.isNew ? 'new item request' : 'new in BC'}`, `small mono ${b.row.isNew ? 'nobc' : 'muted'}`));
         tr.append(item, q, amount, a);
         return tr;
       });
@@ -164,7 +188,7 @@
         if (l.reason) st.title = l.reason;
         if (l.poNo && l.sentToVendor === false) st.append(el('span', 'Web', 'tag'));
         const a = el('td', '', 'num');
-        if (['Requested', 'On Hold', 'To Be Ordered'].includes(l.status)) {
+        if (['Requested', 'On Hold', 'To Be Ordered', 'Pending Item Creation'].includes(l.status)) {
           const c = el('button', 'Cancel', 'act');
           c.onclick = async () => { const r = await post(`/purchasing/requestLines/${l.id}/cancel`); say(r.ok ? `Line canceled: ${l.itemNo}` : r.error, r.ok); loadLines(); };
           a.append(c);
@@ -188,7 +212,8 @@
       const r = await post('/purchasing/requests', {
         jobNo, resourceNo: resourceNo || null, deliveryTo: $('deliveryTo').value || null, deliveryNote: $('deliveryNote').value.trim() || null,
         requestedDate: $('requestedDate').value || null, acute: $('acute').checked, orderedOnWebsite: $('website').checked,
-        lines: [...basket.values()].map((b) => (b.row.inBc ? { itemNo: b.row.no, quantity: b.qty } : { catalogEntryNo: b.row.entryNo, quantity: b.qty })),
+        lines: [...basket.values()].map((b) => (b.row.isNew ? { newItem: b.row.newItem, quantity: b.qty }
+          : b.row.inBc ? { itemNo: b.row.no, quantity: b.qty } : { catalogEntryNo: b.row.entryNo, quantity: b.qty })),
       });
       if (!r.ok) { say(r.error); renderBasket(); return; }
       const counts = r.lines.reduce((m, l) => ({ ...m, [l.status]: (m[l.status] ?? 0) + 1 }), {});
@@ -204,7 +229,35 @@
       search(); loadLines();
     };
 
+    // ---- UC-06: request a new item ----
+    let newCount = 0;
+    $('newItemOpen').onclick = () => {
+      $('newItemCard').hidden = false;
+      if (!$('niDesc').value) $('niDesc').value = $('q').value.trim();
+      $('newItemCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      $('niDesc').focus();
+    };
+    $('niCancel').onclick = () => { $('newItemCard').hidden = true; };
+    $('niAdd').onclick = () => {
+      const v = (id) => $(id).value.trim();
+      const ni = { description: v('niDesc'), vendor: v('niVendor'), vendorItemNo: v('niVin'), manufacturer: v('niMfr') || null,
+        unitCost: Number(v('niCost')), tracking: $('niTracking').value, category: v('niCategory') || null, hcpcs: v('niHcpcs') || null,
+        oneTime: $('niOneTime').checked, reason: v('niReason') || null };
+      const missing = [[ni.description, 'description'], [ni.vendor, 'vendor'], [ni.vendorItemNo, 'vendor item no.'], [ni.unitCost > 0, 'expected cost']]
+        .filter(([ok]) => !ok).map(([, label]) => label);
+      if (missing.length) { say(`New item: ${missing.join(', ')} required`); return; }
+      const key = `new:${++newCount}`;
+      basket.set(key, { row: { isNew: true, newItem: ni, no: null, inBc: false, description: ni.description, vendor: ni.vendor,
+        vendorItemNo: ni.vendorItemNo, unitCost: ni.unitCost }, qty: Math.max(1, Math.trunc(Number(v('niQty')) || 1)) });
+      renderBasket(key);
+      for (const id of ['niDesc', 'niVendor', 'niVin', 'niMfr', 'niCost', 'niCategory', 'niHcpcs', 'niReason']) $(id).value = '';
+      $('niQty').value = '1'; $('niTracking').value = 'none'; $('niOneTime').checked = false;
+      $('newItemCard').hidden = true;
+      say(`"${ni.description}" is in the basket as a new item request. Send order, and BC decides what happens.`, true);
+    };
+
     $('q').value = params.get('q') ?? '';
+    if (params.get('newItem') === '1') $('newItemOpen').click(); // a link straight to "Request a new item"
     renderBasket();
     loadContext();
     setInterval(loadLines, 5000);

@@ -146,7 +146,12 @@ tr.group:hover td { background: var(--bg); }
 .st-Requested, .st-ToBeOrdered, .s-Requested, .s-ToBeOrdered { background: var(--neutral-soft); color: var(--muted); }
 .st-Ordered, .s-Ordered { background: var(--accent-soft); color: var(--accent); }
 .st-Received, .s-Received { background: var(--good-soft); color: var(--good); }
-.st-OnHold, .s-OnHold { background: var(--warn-soft); color: var(--warn); }
+.st-OnHold, .s-OnHold, .st-PendingItemCreation, .s-PendingItemCreation { background: var(--warn-soft); color: var(--warn); }
+/* UC-06: request a new item */
+.newitem-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; border-top: 1px solid var(--line2); }
+.newitem-bar.stand-out { background: var(--warn-soft); }
+.newitem-form { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.newitem-form .wide { grid-column: 1 / -1; }
 .st-Delayed, .st-Canceled, .s-Delayed, .s-Canceled { background: var(--bad-soft); color: var(--bad); }
 .tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--neutral-soft); color: var(--muted); margin-left: 6px; }
 .tag.acute { background: var(--bad-soft); color: var(--bad); }

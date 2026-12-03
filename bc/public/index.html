@@ -117,6 +117,12 @@
       it out. The EMR reads every status through GetPurchaseStatuses.</p>
     <div class="toolbar"><button id="carryOut" data-guide="6">Requisition worksheet: Carry Out Action Message</button> <span id="prMsg"></span></div>
     <div id="requestLines"></div>
+    <h2>New item requests (Master data)</h2>
+    <p class="note">UC-06: an item the CPO couldn't find. BC already used existing items and bought one-time items as catalog items;
+      what's left waits here. <b>Approve</b> creates the item in BC (and in real life syncs it to Profisee); the waiting line then
+      goes on like any line. <b>Reject</b> cancels the line with your reason, e.g. which item to use instead.</p>
+    <div class="toolbar"><span id="nirMsg"></span></div>
+    <div id="newItemRequests"></div>
     <h2>Order item requests from clinics (UC-05, EMR API)</h2>
     <p class="note">Purchase orders the clinics create in their EMR (Nymbl or emblaEMR) arrive here through the API, line by line,
       with no purchasing web app in between. BC validates each line: valid lines become purchase orders at once; lines that break a
@@ -566,17 +572,64 @@
       };
       return b;
     };
+    // UC-06: the Master data team's new item requests.
+    const nirButton = (label, fn) => {
+      const b = el('button', label, 'small');
+      b.onclick = async () => {
+        const r = await fn();
+        if (!r) return; // canceled the prompt
+        $('nirMsg').className = r.error ? 'err' : 'ok';
+        $('nirMsg').textContent = r.error ?? r.message;
+        load();
+      };
+      return b;
+    };
+    const nirGrid = new Grid({
+      rowKey: (n) => n.no,
+      sort: { key: 'status', dir: 1 },
+      placeholder: 'Filter new item requests…',
+      empty: 'No new item requests',
+      columns: [
+        { key: 'status', label: 'Status', value: (n) => ['Pending', 'Approved', 'Rejected'].indexOf(n.status), text: (n) => n.status,
+          cls: (n) => (n.status === 'Pending' ? 'Open' : n.status === 'Rejected' ? 'err' : 'Resolved') },
+        { key: 'no', label: 'Request', value: (n) => n.no, text: (n) => `${n.no} · ${n.requestNo}` },
+        { key: 'job', label: 'Job', value: (n) => n.jobNo ?? '' },
+        { key: 'item', label: 'New item', value: (n) => n.description, text: (n) => `${n.description}${n.oneTime ? ' (one-time, over the limit)' : ''}` },
+        { key: 'vendor', label: 'Vendor / vendor item no.', value: (n) => `${n.vendor} ${n.vendorItemNo}`, text: (n) => `${n.vendor} · ${n.vendorItemNo}` },
+        { key: 'cost', label: 'Cost', value: (n) => n.unitCost, text: (n) => money(n.unitCost), num: true },
+        { key: 'qty', label: 'Qty', value: (n) => n.quantity ?? 0, num: true },
+        { key: 'tracking', label: 'Tracking', value: (n) => n.tracking },
+        { key: 'why', label: 'Why / decision', value: (n) => n.decisionNote ?? n.reason ?? '',
+          text: (n) => (n.status === 'Pending' ? n.reason ?? '' : `${n.decisionNote ?? ''}${n.itemNo ? ` → ${n.itemNo}` : ''}`) },
+        { key: 'by', label: 'By', value: (n) => n.requestedBy ?? '' },
+        { key: 'action', label: '', value: () => '', sortable: false, cell: (n) => {
+          const span = el('span');
+          if (n.status !== 'Pending') return span;
+          span.append(nirButton('Approve', async () => {
+            const r = await post(`/purchasing/newItemRequests/${n.no}/approve`);
+            return r.error ? r : { message: `${n.no} approved: item ${r.itemNo} created; the line goes on` };
+          }), ' ', nirButton('Reject', async () => {
+            const reason = prompt(`Reject ${n.no} "${n.description}": why? (e.g. which item to use instead)`);
+            if (!reason) return null;
+            const r = await post(`/purchasing/newItemRequests/${n.no}/reject`, { reason });
+            return r.error ? r : { message: `${n.no} rejected; the line is canceled` };
+          }));
+          return span;
+        } },
+      ],
+    });
+
     const requestLinesGrid = new Grid({
       rowKey: (l) => l.id,
       sort: { key: 'status', dir: 1 },
       placeholder: 'Filter purchase requests…',
       empty: 'No purchase requests yet',
       columns: [
-        { key: 'status', label: 'Status', value: (l) => ['On Hold', 'To Be Ordered', 'Requested', 'Ordered', 'Received', 'Canceled'].indexOf(l.status),
-          text: (l) => l.status, cls: (l) => (l.status === 'On Hold' ? 'Open' : l.status === 'Canceled' ? 'err' : l.status === 'Received' ? 'Resolved' : '') },
+        { key: 'status', label: 'Status', value: (l) => ['On Hold', 'Pending Item Creation', 'To Be Ordered', 'Requested', 'Ordered', 'Received', 'Canceled'].indexOf(l.status),
+          text: (l) => l.status, cls: (l) => (['On Hold', 'Pending Item Creation'].includes(l.status) ? 'Open' : l.status === 'Canceled' ? 'err' : l.status === 'Received' ? 'Resolved' : '') },
         { key: 'req', label: 'Request', value: (l) => l.requestNo, text: (l) => `${l.requestNo}${l.acute ? ' · ACUTE' : ''}${l.orderedOnWebsite ? ' · website' : ''}` },
         { key: 'job', label: 'Job', value: (l) => l.jobNo },
-        { key: 'item', label: 'Item', value: (l) => l.itemNo, text: (l) => `${l.itemNo} · ${l.description ?? ''}` },
+        { key: 'item', label: 'Item', value: (l) => l.itemNo ?? '', text: (l) => `${l.itemNo ?? l.newItemRequest?.no ?? ''} · ${l.description ?? ''}` },
         { key: 'qty', label: 'Qty', value: (l) => l.quantity, num: true },
         { key: 'amount', label: 'Amount', value: (l) => l.lineAmount, text: (l) => money(l.lineAmount), num: true },
         { key: 'delivery', label: 'Delivery', value: (l) => [l.deliveryTo, l.requestedDate, l.deliveryNote].filter(Boolean).join(' · ') },
@@ -589,9 +642,9 @@
             const r = await post(`/purchasing/requestLines/${l.id}/release`);
             return r.error ? r : { message: `${l.itemNo} released: ${r.status}${r.poNo ? ` (${r.poNo})` : ''}` };
           }), ' ');
-          if (['Requested', 'On Hold', 'To Be Ordered'].includes(l.status)) span.append(prButton('Cancel', async () => {
+          if (['Requested', 'On Hold', 'To Be Ordered', 'Pending Item Creation'].includes(l.status)) span.append(prButton('Cancel', async () => {
             const r = await post(`/purchasing/requestLines/${l.id}/cancel`);
-            return r.error ? r : { message: `${l.itemNo} canceled` };
+            return r.error ? r : { message: `${l.itemNo ?? l.description} canceled` };
           }));
           return span;
         } },
@@ -666,6 +719,7 @@
     $('suggestions').append(suggestionsGrid.el); $('orders').append(ordersGrid.el); $('apilog').append(apiLog.el);
     $('approvals').append(approvalsGrid.el);
     $('requestLines').append(requestLinesGrid.el);
+    $('newItemRequests').append(nirGrid.el);
     $('carryOut').onclick = async () => {
       const r = await post('/purchasing/worksheet/carryOut');
       $('prMsg').className = r.error ? 'err' : 'ok';
@@ -738,6 +792,8 @@
         getJson('/purchasing/suggestions'), getJson('/purchasing/orders'), getJson('/admin/apiLog?limit=300'),
         getJson('/purchasing/approvals'), getJson('/purchasing/requestLines'),
       ]);
+      const nirs = await getJson('/purchasing/newItemRequests');
+      nirGrid.setRows(nirs);
       approvalsGrid.setRows(apr);
       requestLinesGrid.setRows(prl);
       const onHold = prl.filter((l) => l.status === 'On Hold').length;
@@ -749,7 +805,7 @@
       lastLog = log;
       showLog();
       const openPos = pos.filter((p) => p.status === 'Open').length;
-      const toApprove = apr.filter((l) => l.status === 'Pending Approval').length + onHold;
+      const toApprove = apr.filter((l) => l.status === 'Pending Approval').length + onHold + nirs.filter((n) => n.status === 'Pending').length;
       setCount('count-purchasing', toApprove ? `${toApprove} to approve` : sug.length ? `${sug.length} to order` : openPos ? `${openPos} open PO` : '0',
         toApprove > 0 || sug.length > 0);
       const recentErrors = log.filter((a) => a.status >= 400 && Date.now() - Date.parse(a.at) < 15 * 60 * 1000).length;

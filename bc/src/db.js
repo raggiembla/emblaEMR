@@ -235,6 +235,35 @@ export function openDb() {
   if (!db.prepare('PRAGMA table_info(items)').all().some((c) => c.name === 'vendor')) db.exec('ALTER TABLE items ADD COLUMN vendor TEXT');
   db.exec('CREATE TABLE IF NOT EXISTS profisee_items (code TEXT PRIMARY KEY, data TEXT NOT NULL, page TEXT, synced_at TEXT NOT NULL)');
 
+  // UC-06 Item not in catalogue (3.12.2026, BC option): a purchase request line may ask for an item BC doesn't have yet.
+  // The line waits as 'Pending Item Creation' without an item no. until the Master data team approves the
+  // New Item Request. SQLite can't change a CHECK or NOT NULL in place, so purchase_request_lines is rebuilt once.
+  const prlSql = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'purchase_request_lines'").get()?.sql ?? '';
+  if (!prlSql.includes('Pending Item Creation')) {
+    db.exec(`
+      BEGIN;
+      CREATE TABLE purchase_request_lines_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, request_no TEXT NOT NULL REFERENCES purchase_requests(no),
+        item_no TEXT, qty INTEGER NOT NULL, unit_cost REAL NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('Requested', 'On Hold', 'To Be Ordered', 'Ordered', 'Received', 'Canceled', 'Pending Item Creation')),
+        reason TEXT, po_no TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+      );
+      INSERT INTO purchase_request_lines_new SELECT id, request_no, item_no, qty, unit_cost, status, reason, po_no, created_at, updated_at FROM purchase_request_lines;
+      DROP TABLE purchase_request_lines;
+      ALTER TABLE purchase_request_lines_new RENAME TO purchase_request_lines;
+      COMMIT;
+    `);
+  }
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS new_item_requests (
+      no TEXT PRIMARY KEY, line_id INTEGER NOT NULL UNIQUE REFERENCES purchase_request_lines(id),
+      description TEXT NOT NULL, vendor TEXT NOT NULL, vendor_item_no TEXT NOT NULL, manufacturer TEXT, unit_cost REAL NOT NULL,
+      category TEXT, hcpcs TEXT, tracking TEXT NOT NULL, one_time INTEGER NOT NULL DEFAULT 0, reason TEXT,
+      status TEXT NOT NULL CHECK (status IN ('Pending', 'Approved', 'Rejected')), item_no TEXT, decision_note TEXT,
+      requested_by TEXT, created_at TEXT NOT NULL, decided_at TEXT
+    );
+  `);
+
   // UC-08 Scan items to a job (1.12.2026, Jakob's "Process flow for scanning of Items"). BC's standard Item References
   // (type Bar Code) map a barcode to an item; the scan page posts job journal lines with lot or serial no.
   db.exec(`
