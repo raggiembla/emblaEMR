@@ -59,6 +59,13 @@ export default function TopBar() {
           <rect x="3" y="4" width="18" height="16" rx="2" /><path d={collapsed ? 'M9 4v16M13 10l2 2-2 2' : 'M9 4v16M15 10l-2 2 2 2'} />
         </svg>
       </button>
+      {/* Left side, next to the menu button: always on screen, whatever the window width. */}
+      <button type="button" role="switch" className="demo-switch" onClick={() => setGuide(!guide)} aria-checked={guide}
+        title={guide ? 'Demo on: the buttons of the purchasing walkthrough glow and show their step no. Click to turn off.'
+          : 'Demo: show which button to press, step by step (docs/WALKTHROUGH-purchasing.md)'}>
+        <span className="track" aria-hidden="true"><span className="knob" /></span>
+        Demo {guide ? 'on' : 'off'}
+      </button>
       {can('patients.read') && (
         <div className="topsearch" ref={box} data-guide="1">
           <span className="topsearch-icon" aria-hidden="true">⌕</span>
@@ -85,12 +92,6 @@ export default function TopBar() {
         </div>
       )}
       <span style={{ flex: 1 }} />
-      <button type="button" role="switch" className="demo-switch" onClick={() => setGuide(!guide)} aria-checked={guide}
-        title={guide ? 'Demo on: the buttons of the purchasing walkthrough glow and show their step no. Click to turn off.'
-          : 'Demo: show which button to press, step by step (docs/WALKTHROUGH-purchasing.md)'}>
-        <span className="track" aria-hidden="true"><span className="knob" /></span>
-        Demo {guide ? 'on' : 'off'}
-      </button>
       <span className="topbar-user">
         <span className="topbar-avatar" aria-hidden="true">{session.user.name.split(' ').map((s) => s[0]).join('').slice(0, 2)}</span>
         {session.user.name}
