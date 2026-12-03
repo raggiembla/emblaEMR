@@ -60,6 +60,9 @@ body.embed .brand { display: none; }
 /* The tab makes room on its left for the badge, so the label is never covered. */
 .guide-on .tab[data-guide] { outline-offset: -2px; padding-left: 48px; }
 .guide-on .tab[data-guide]::before { top: 50%; left: 10px; transform: translateY(-58%); }
+/* A marked table cell (clinic view, step 11): badge inside the cell, the list's scroll area would cut it off outside. */
+.guide-on td[data-guide] { outline-offset: -2px; padding-left: 40px; }
+.guide-on td[data-guide]::after { top: 50%; left: 8px; transform: translateY(-50%); }
 @media (prefers-reduced-motion: reduce) { .guide-on [data-guide] { animation: none; } }
 
 main { padding: 16px 20px 40px; }

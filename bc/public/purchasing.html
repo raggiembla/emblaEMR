@@ -205,6 +205,11 @@
       } else out.push(...rows.map(historyRow));
       if (!out.length) out.push(emptyRow(11, 'No order lines match. Clear a filter, or start a New order.'));
       $('historyTable').tBodies[0].replaceChildren(...out);
+      // Demo step 11 (clinic view): click a line first, then "Open in the patient's purchasing" in the panel.
+      if (clinicMode && !state.selected) {
+        const first = $('historyTable').tBodies[0].querySelector('tr:not(.group) td:first-child');
+        if (first) first.dataset.guide = '11';
+      }
       $('count').textContent = `${rows.length} of ${state.data.lines.length} lines`;
       setCount('history', state.data.lines.length);
       for (const th of $('historyTable').tHead.rows[0].cells) th.dataset.dir = th.dataset.k === state.sort.k ? state.sort.dir : '';
@@ -243,6 +248,7 @@
       if (clinicMode && embed && l.patientId) {
         const go = el('button', 'Open in the patient\'s purchasing →', 'btn primary');
         go.style.marginBottom = '12px';
+        go.dataset.guide = '11';
         go.onclick = () => parent.postMessage({ type: 'emblaemr:open-purchasing', patientId: l.patientId, jobNo: l.jobNo, page: 'history', line: l.id }, '*');
         body.append(go);
       }
