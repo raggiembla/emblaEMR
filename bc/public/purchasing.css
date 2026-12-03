@@ -49,6 +49,16 @@ body.embed .brand { display: none; }
 .sim-link:hover { color: var(--accent); border-color: var(--accent); text-decoration: none; }
 .msg-link { margin-left: 8px; font-weight: 600; color: inherit; text-decoration: underline; }
 
+/* Guide mode: the walkthrough's buttons get an orange ring and their step no. in a small badge. */
+.guide-on [data-guide] { position: relative; outline: 2px solid #f59e0b; outline-offset: 2px; }
+.guide-on [data-guide]:not(.tab)::after, .guide-on .tab[data-guide]::before {
+  content: attr(data-guide); position: absolute; top: -9px; right: -9px; z-index: 6; pointer-events: none;
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #f59e0b; color: #1b1300;
+  font: 700 11px/18px "Segoe UI", system-ui, sans-serif; text-align: center; box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+/* Tabs use ::after for their underline, so their badge is ::before, inside the tab's top right corner. */
+.guide-on .tab[data-guide] { outline-offset: -2px; }
+.guide-on .tab[data-guide]::before { top: 2px; right: 2px; }
+
 main { padding: 16px 20px 40px; }
 .view[hidden] { display: none; }
 h2 { font-size: 13px; font-weight: 650; margin: 0; }

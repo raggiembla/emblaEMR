@@ -52,10 +52,17 @@
     .badge.alert { background: var(--bad); color: var(--bg); }
     .panel[hidden] { display: none; }
     a.link { color: var(--accent); font-weight: 600; }
+    /* Guide mode (?guide=1, remembered): the buttons of the purchasing walkthrough get an orange ring and their step no. */
+    .guide-on [data-guide] { position: relative; outline: 2px solid #f59e0b; outline-offset: 2px; }
+    .guide-on [data-guide]::after { content: attr(data-guide); position: absolute; top: -10px; right: -10px; z-index: 5; pointer-events: none;
+      min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #f59e0b; color: #1b1300; font: 700 11px/18px "Segoe UI", sans-serif; text-align: center; }
+    .guide-banner { display: none; background: #fff4d6; color: #5c3d00; padding: 6px 16px; font-size: 13px; }
+    .guide-on .guide-banner { display: block; }
   </style>
 </head>
 <body>
   <header><h1>Business Central <small>(simulated) · Jobs, customers and integration setup</small></h1></header>
+  <div class="guide-banner">Guide on: press the buttons with an orange number, in order (steps of docs/WALKTHROUGH-purchasing.md). <a href="?guide=0#purchasing">Turn off</a></div>
   <nav class="tabs" id="tabs">
     <a href="#jobs" data-tab="jobs">Jobs <span class="badge" id="count-jobs"></span></a>
     <a href="#customers" data-tab="customers">Customers <span class="badge" id="count-customers"></span></a>
@@ -94,7 +101,7 @@
       break a rule wait here <b>On Hold</b> (<b>Release</b> or <b>Cancel</b>). <b>Acute</b> lines and lines already ordered on the
       vendor's website became purchase orders at once; the rest are <b>To Be Ordered</b> on the requisition worksheet until you carry
       it out. The EMR reads every status through GetPurchaseStatuses.</p>
-    <div class="toolbar"><button id="carryOut">Requisition worksheet: Carry Out Action Message</button> <span id="prMsg"></span></div>
+    <div class="toolbar"><button id="carryOut" data-guide="6">Requisition worksheet: Carry Out Action Message</button> <span id="prMsg"></span></div>
     <div id="requestLines"></div>
     <h2>Order item requests from clinics (UC-05, EMR API)</h2>
     <p class="note">Purchase orders the clinics create in their EMR (Nymbl or emblaEMR) arrive here through the API, line by line,
@@ -512,17 +519,23 @@
           if (p.status !== 'Open') return el('span');
           const span = el('span');
           // Order confirmation from the vendor: a promised receipt date (here: requested date, or a week from today).
+          // Guide numbers (walkthrough steps 7 and 8) only on POs that came from a CPO's purchase request.
+          const fromRequest = String(p.source ?? '').startsWith('Purchase request');
           if (!p.promisedDate) {
-            span.append(poButton('Vendor confirms', async () => {
+            const confirm = poButton('Vendor confirms', async () => {
               const promisedDate = p.requestedDate ?? new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
               const r = await post(`/purchasing/orders/${p.no}/confirm`, { promisedDate });
               return r.error ? r : { message: `${r.no}: vendor promised ${r.promisedDate}` };
-            }), ' ');
+            });
+            if (fromRequest) confirm.dataset.guide = '7';
+            span.append(confirm, ' ');
           }
-          span.append(poButton('Receive', async () => {
+          const receive = poButton('Receive', async () => {
             const r = await post(`/purchasing/orders/${p.no}/receive`);
             return r.error ? r : { message: `${r.no} received: ${r.quantity} × ${r.itemNo} on stock` };
-          }));
+          });
+          if (fromRequest) receive.dataset.guide = '8';
+          span.append(receive);
           return span;
         } },
       ],
@@ -660,6 +673,15 @@
       $('poMsg').textContent = r.error ?? (r.length ? `${r.length} purchase order(s) created: ${r.map((p) => p.no).join(', ')}` : 'Nothing to order');
       load();
     };
+
+    // ---- Guide mode: ?guide=1 turns it on (the "Procurement in BC" link passes it), ?guide=0 off; remembered here. ----
+    {
+      const g = new URLSearchParams(location.search).get('guide');
+      try { if (g !== null) localStorage.setItem('bc.guide', g === '1' ? '1' : '0'); } catch { /* storage blocked */ }
+      let on = g === '1';
+      try { on = on || (g === null && localStorage.getItem('bc.guide') === '1'); } catch { /* storage blocked */ }
+      document.body.classList.toggle('guide-on', on);
+    }
 
     // ---- Tabs: one per BC page. The URL hash picks the tab. ----
     const TABS = ['jobs', 'customers', 'items', 'purchasing', 'integration', 'apilog'];

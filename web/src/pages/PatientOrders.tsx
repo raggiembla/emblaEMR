@@ -141,7 +141,7 @@ function NewOrder({ patientId, tags, onCancel }: { patientId: string; tags: Tag[
         <div className="actions">
           <span><b>{lines.length}</b> item(s) · <b>{money(total)}</b></span>
           <button type="button" onClick={onCancel} disabled={busy}>Cancel</button>
-          <button className="primary" disabled={busy || !lines.length}>Create prescription</button>
+          <button className="primary" disabled={busy || !lines.length} data-guide="2">Create prescription</button>
         </div>
         {error && <p className="error">{error}</p>}
       </form>

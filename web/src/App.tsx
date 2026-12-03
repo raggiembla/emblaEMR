@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import { SidebarContext, useSidebar } from './sidebar';
+import { useEffect, useState, type ReactNode } from 'react';
+import { GuideContext, SidebarContext, useSidebar } from './sidebar';
 import { NavLink, Route, Routes, useLocation } from 'react-router';
 import PrescriptionSummary from './pages/PrescriptionSummary';
 import LmnDashboard from './pages/LmnDashboard';
@@ -41,12 +41,17 @@ export default function App() {
 
 // The sidebar can be folded to an icon rail (more room for wide pages such as Purchasing). Remembered per browser.
 const SIDEBAR_KEY = 'emblaemr.sidebarCollapsed';
+const GUIDE_KEY = 'emblaemr.guide';
 
 function Shell() {
   const { can } = useSession();
   const [collapsed, setCollapsedState] = useState(() => { try { return localStorage.getItem(SIDEBAR_KEY) === '1'; } catch { return false; } });
   const setCollapsed = (v: boolean) => { setCollapsedState(v); try { localStorage.setItem(SIDEBAR_KEY, v ? '1' : '0'); } catch { /* private mode */ } };
+  const [guide, setGuideState] = useState(() => { try { return localStorage.getItem(GUIDE_KEY) === '1'; } catch { return false; } });
+  const setGuide = (v: boolean) => { setGuideState(v); try { localStorage.setItem(GUIDE_KEY, v ? '1' : '0'); } catch { /* private mode */ } };
+  useEffect(() => { document.body.classList.toggle('guide-on', guide); }, [guide]);
   return (
+    <GuideContext.Provider value={{ guide, setGuide }}>
     <SidebarContext.Provider value={{ collapsed, setCollapsed }}>
     <div className={`shell${collapsed ? ' collapsed' : ''}`}>
       <aside className="sidebar">
@@ -82,7 +87,7 @@ function Shell() {
           {can('orders.read') && (
             <NavGroup icon={ICON.purchasing} label="Purchasing" paths={['/purchasing']}>
               {/* Business Central's Clinic Purchasing (the BC option). */}
-              <NavLink to="/purchasing/clinic" title="Every purchase line in the clinic, from Business Central">Clinic Order History <sup className="nav-bc">BC</sup></NavLink>
+              <NavLink to="/purchasing/clinic" data-guide="11" title="Every purchase line in the clinic, from Business Central">Clinic Order History <sup className="nav-bc">BC</sup></NavLink>
               {can('orders.write') && <NavLink to="/purchasing/order" title="Pick a prescription, then order in Business Central">New Order <sup className="nav-bc">BC</sup></NavLink>}
               <span className="nav-soon" title="Not in the mock-up yet">Shop Retail Suppliers</span>
               {/* The EMR's own purchase orders (UC-05): the Nymbl option, kept to show both side by side. */}
@@ -190,6 +195,7 @@ function Shell() {
       </main>
     </div>
     </SidebarContext.Provider>
+    </GuideContext.Provider>
   );
 }
 

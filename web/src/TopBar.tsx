@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { getJson } from './api';
 import { useSession } from './session';
-import { useSidebar } from './sidebar';
+import { useGuide, useSidebar } from './sidebar';
 import type { PatientSummary } from './types';
 
 // Nymbl mock-up: the search bar across the top of every page. Finds a patient of the signed-in clinic by name,
@@ -13,6 +13,7 @@ const GENDER: Record<string, string> = { F: 'F', M: 'M' };
 export default function TopBar() {
   const { can, session } = useSession();
   const { collapsed, setCollapsed } = useSidebar();
+  const { guide, setGuide } = useGuide();
   const navigate = useNavigate();
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<PatientSummary[] | null>(null);
@@ -59,7 +60,7 @@ export default function TopBar() {
         </svg>
       </button>
       {can('patients.read') && (
-        <div className="topsearch" ref={box}>
+        <div className="topsearch" ref={box} data-guide="1">
           <span className="topsearch-icon" aria-hidden="true">⌕</span>
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey} onFocus={() => hits && setOpen(true)}
             placeholder="Search Patient by Name, ID, SSN, DOB (MMDDYYYY) or Phone" aria-label="Search patient"
@@ -84,6 +85,10 @@ export default function TopBar() {
         </div>
       )}
       <span style={{ flex: 1 }} />
+      <button type="button" className={`guide-toggle${guide ? ' on' : ''}`} onClick={() => setGuide(!guide)} aria-pressed={guide}
+        title={guide ? 'Guide on: the buttons of the purchasing walkthrough are numbered. Click to turn off.' : 'Learning? Number the buttons of the purchasing walkthrough (docs/WALKTHROUGH-purchasing.md)'}>
+        🎓 Guide {guide ? 'on' : 'off'}
+      </button>
       <span className="topbar-bell" title="Notifications (not in the mock-up yet)" aria-hidden="true">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
           <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0" />

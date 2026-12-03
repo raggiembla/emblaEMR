@@ -124,6 +124,15 @@ input, select { font: inherit; padding: 0.45rem 0.65rem; border: 1px solid var(-
 .sidebar-toggle { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 1px solid var(--line);
   border-radius: 8px; background: var(--panel); color: var(--ink); cursor: pointer; flex: none; padding: 0; }
 .sidebar-toggle:hover { border-color: var(--brand); color: var(--brand); }
+/* Guide mode: the purchasing walkthrough's buttons get an orange ring and their step no. (data-guide="N"). */
+.guide-toggle { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 0.3rem 0.8rem; font-size: 0.8rem;
+  font-weight: 600; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.guide-toggle.on { background: #fff4d6; border-color: #f59e0b; color: #7a4d00; }
+.guide-on [data-guide] { position: relative; outline: 2px solid #f59e0b; outline-offset: 2px; }
+.guide-on [data-guide]::after { content: attr(data-guide); position: absolute; top: -9px; right: -9px; z-index: 6; pointer-events: none;
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #f59e0b; color: #1b1300;
+  font: 700 11px/18px "Segoe UI", system-ui, sans-serif; text-align: center; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); }
+.guide-on .sidebar [data-guide]::after { top: 50%; right: 6px; transform: translateY(-50%); }
 .pick-bar { display: flex; gap: 0.8rem; align-items: center; margin: 0.6rem 0 0.8rem; flex-wrap: wrap; }
 .pick-bar input { flex: 1 1 320px; max-width: 520px; padding: 0.45rem 0.6rem; }
 /* Nymbl mock-up: Prescription Summary */

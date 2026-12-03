@@ -35,7 +35,7 @@
         <div class="card">
           <div class="head"><h2>Scan</h2><span class="faint small">Scan the barcode (or type the item no.) and press Enter. A GS1 label brings its lot or serial no.</span></div>
           <div class="body">
-            <div class="scanbox">
+            <div class="scanbox" data-guide="9">
               <input id="scan" autocomplete="off" placeholder="Scan barcode…" autofocus>
               <button class="btn" id="scanBtn">Validate</button>
             </div>
@@ -79,7 +79,7 @@
             <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Cost</th><th></th></tr></thead>
             <tbody id="lines"></tbody>
           </table></div>
-          <div class="body"><button class="btn primary big" id="post" style="width:100%" disabled>Post to job</button></div>
+          <div class="body"><button class="btn primary big" id="post" data-guide="9" style="width:100%" disabled>Post to job</button></div>
         </div>
       </aside>
     </div>

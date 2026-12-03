@@ -119,7 +119,7 @@ export default function PatientChart() {
             <section className="pc-rx">
               <div className="pc-rx-head">
                 <h3>Patient <span>Prescriptions</span></h3>
-                {can('orders.write') && <Link className="pc-btn navy" to={`${base}/orders?new=1`}>New Prescription</Link>}
+                {can('orders.write') && <Link className="pc-btn navy" to={`${base}/orders?new=1`} data-guide="2">New Prescription</Link>}
               </div>
               {!o.prescriptions.length && <p className="muted">No prescriptions yet.</p>}
               {o.prescriptions.map((rx) => (

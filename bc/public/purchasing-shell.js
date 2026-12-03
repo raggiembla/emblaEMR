@@ -7,6 +7,17 @@ export const jobNo = params.get('job') ?? '';
 export const resourceNo = params.get('resource') ?? '';
 export const embed = params.get('embed') === '1';
 
+// Guide mode (learning the walkthrough): the buttons to press get an orange ring and the step no. (data-guide).
+// ?guide=1 / ?guide=0 from the EMR's Guide switch; remembered for pages opened without it.
+export const guide = (() => {
+  const g = params.get('guide');
+  try { if (g !== null) localStorage.setItem('bc.guide', g === '1' ? '1' : '0'); } catch { /* storage blocked */ }
+  if (g !== null) return g === '1';
+  try { return localStorage.getItem('bc.guide') === '1'; } catch { return false; }
+})();
+// Walkthrough step per tab (docs/WALKTHROUGH-purchasing.md).
+const TAB_STEP = { history: '5', consume: '9', job: '10' };
+
 const TABS = [
   ['order', 'New order', 'purchase-request.html'],
   ['consume', 'Consume from stock', 'scan-to-job.html'],
@@ -22,6 +33,7 @@ export function link(page) {
   if (jobNo) p.set('job', jobNo);
   if (resourceNo) p.set('resource', resourceNo);
   if (embed) p.set('embed', '1');
+  if (guide) p.set('guide', '1');
   return `${file}?${p}${hash ? `#${hash}` : ''}`;
 }
 
@@ -41,6 +53,7 @@ export function setCount(key, n) {
  *  need a job), just a title and, inside the EMR, a button to the EMR's prescription picker (New order for a patient). */
 export async function renderShell(active, { clinic = false } = {}) {
   document.body.classList.toggle('embed', embed);
+  document.body.classList.toggle('guide-on', guide);
   const header = el('header', '', 'shell');
   const bar = el('div', '', 'bar');
   const brand = el('div', '', 'brand');
@@ -68,13 +81,15 @@ export async function renderShell(active, { clinic = false } = {}) {
     const a = el('a', label, 'tab');
     a.href = link(page);
     a.dataset.key = key;
+    if (TAB_STEP[key]) a.dataset.guide = TAB_STEP[key];
     a.setAttribute('role', 'tab');
     a.append(el('span', '', 'n'));
     nav.append(a);
   }
   // Simulation only: Procurement's side (BC's back office) in another browser tab, to play both roles in a test.
   const proc = el('a', 'Procurement in BC ↗', 'sim-link');
-  proc.href = `${BASE}/#purchasing`;
+  proc.href = `${BASE}/${guide ? '?guide=1' : ''}#purchasing`;
+  proc.dataset.guide = '6';
   proc.target = '_blank';
   proc.rel = 'noopener';
   proc.title = 'Simulation: BC\'s back office, where Procurement carries out the worksheet, confirms and receives purchase orders';

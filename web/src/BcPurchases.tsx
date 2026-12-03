@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router';
 import { useApi } from './api';
 import { bcPage, resourceNo } from './bc';
 import { useSession } from './session';
+import { useGuide } from './sidebar';
 
 // UC-07 Purchase request in BC (1.12.2026). What the EMR keeps of purchasing in the Business Central option: a button
 // that opens BC's Purchase Request page for the job, and the statuses read back through GetPurchaseStatuses.
@@ -38,7 +39,7 @@ export function PurchasingActions({ patientId, jobNo, open = true, size = 'norma
   const small = size === 'small';
   return (
     <div className={`pa ${small ? 'pa-small' : ''}`}>
-      {write && <Link className="pa-btn primary" to={purchasingLink(patientId, jobNo, 'order')} title={`Order devices and components for BC job ${jobNo}`}>🛒 {small ? 'Order' : 'Order devices'}</Link>}
+      {write && <Link className="pa-btn primary" to={purchasingLink(patientId, jobNo, 'order')} data-guide="3" title={`Order devices and components for BC job ${jobNo}`}>🛒 {small ? 'Order' : 'Order devices'}</Link>}
       {write && <Link className="pa-btn" to={purchasingLink(patientId, jobNo, 'consume')} title="Take items from the clinic's shelf: scan them to the job">▥ {small ? 'From stock' : 'Consume from stock'}</Link>}
       <Link className="pa-btn" to={purchasingLink(patientId, jobNo, 'history')} title="Order history, job summary and received devices">☰ {small ? 'Orders' : 'Orders & devices'}</Link>
     </div>
@@ -53,6 +54,7 @@ export interface PurchasingJob { jobNo: string; label: string; delivered: boolea
 
 export function PurchasingFrame({ jobs }: { jobs: PurchasingJob[] }) {
   const { session } = useSession();
+  const { guide } = useGuide();
   const [params, setParams] = useSearchParams();
   const first = jobs.find((j) => !j.delivered) ?? jobs[0];
   if (!jobs.length) return <p className="muted">No prescription of this patient has a Business Central job yet, so there is nothing to purchase against.</p>;
@@ -64,7 +66,7 @@ export function PurchasingFrame({ jobs }: { jobs: PurchasingJob[] }) {
   const set = (k: string, v: string) => { const n = new URLSearchParams(params); n.set(k, v); setParams(n, { replace: true }); };
   const [file, hash] = PURCHASING_PAGES[page][0].split('#');
   const line = params.get('line'); // a purchase line to open in Order history (from the clinic's list)
-  const src = bcPage(file, { job, resource: resourceNo(session.user.name), embed: '1', ...(line ? { line } : {}) }) + (hash ? `#${hash}` : '');
+  const src = bcPage(file, { job, resource: resourceNo(session.user.name), embed: '1', guide: guide ? '1' : '0', ...(line ? { line } : {}) }) + (hash ? `#${hash}` : '');
   return (
     <div className="pf">
       <div className="pf-bar">
