@@ -19,14 +19,15 @@ export default function PatientOrders({ id, tags }: { id: string; tags: Tag[] })
   return (
     <>
       <div className="toolbar">
-        {!creating && can('orders.write') && <button className="primary" onClick={() => setCreating(true)}>New order</button>}
-        {orders.data && <span className="muted">{orders.data.length} orders</span>}
+        {/* "Prescription", not "order": in purchasing, an order is a vendor order (Nymbl calls these prescriptions too). */}
+        {!creating && can('orders.write') && <button className="primary" onClick={() => setCreating(true)}>New prescription</button>}
+        {orders.data && <span className="muted">{orders.data.length} prescriptions</span>}
       </div>
       {creating && <NewOrder patientId={id} tags={tags} onCancel={() => setCreating(false)} />}
       <Status {...orders} />
       {orders.data && (orders.data.length
         ? <OrderTable orders={orders.data} showPatient={false} />
-        : !creating && <p className="muted">No orders for this patient.</p>)}
+        : !creating && <p className="muted">No prescriptions for this patient.</p>)}
     </>
   );
 }
@@ -84,7 +85,7 @@ function NewOrder({ patientId, tags, onCancel }: { patientId: string; tags: Tag[
   }
 
   return (
-    <Card title="New order">
+    <Card title="New prescription">
       <form className="order-form" onSubmit={submit}>
         <div className="fields">
           <label>Type
@@ -140,7 +141,7 @@ function NewOrder({ patientId, tags, onCancel }: { patientId: string; tags: Tag[
         <div className="actions">
           <span><b>{lines.length}</b> item(s) · <b>{money(total)}</b></span>
           <button type="button" onClick={onCancel} disabled={busy}>Cancel</button>
-          <button className="primary" disabled={busy || !lines.length}>Create order</button>
+          <button className="primary" disabled={busy || !lines.length}>Create prescription</button>
         </div>
         {error && <p className="error">{error}</p>}
       </form>

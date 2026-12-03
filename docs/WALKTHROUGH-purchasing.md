@@ -1,132 +1,177 @@
 # Walkthrough: from patient to device on the job
 
-A guided test of the whole chain, about 20 minutes: pick a patient, create a prescription, order a real Össur item
-(from Profisee) in Business Central, let Procurement order it, receive it, put it on the patient's job.
-After each step, **You should see** says what proves it worked.
+A guided test of the whole chain, about 20 minutes. You create a prescription for a patient, order a real Össur
+item (from Profisee) in Business Central, let Procurement order it from the vendor, receive it, and put it on the
+patient's job. Every step says **where** to click, **what** to type and **what you should see**.
 
-Two roles, two browser tabs:
+Words used here:
 
-| Tab | Who | Where |
+| Word | Means |
+|---|---|
+| **Prescription** | the patient's case in the EMR (e.g. `ORD-00006`). Creating one opens a **job** in BC. |
+| **Job** | the prescription in Business Central (e.g. `J00025`): everything ordered and used for it is booked there. |
+| **Order** (in Purchasing) | ordering devices from a vendor for a job. |
+
+You use two browser tabs:
+
+| Tab | You are | Address |
 |---|---|---|
-| **A: EMR** | the CPO, Morgan Hale | http://localhost:5174 |
-| **B: BC back office** | Procurement / Finance | http://localhost:4100/#purchasing |
+| **A: EMR** | Morgan Hale, CPO (clinician) | http://localhost:5174 |
+| **B: BC back office** | Procurement (orders from vendors) | http://localhost:4100/#purchasing |
 
-The purchasing pages the CPO uses are Business Central pages shown inside the EMR (the selling point: no Purchase
-Module web app in between). Tab B is BC's own back office.
+---
 
-## 0. Before you start
+## 0. Start
 
-1. In Git Bash: `cd ~/dev/emblaEMR && npm run dev:core` (or `npm run dev`). Wait for `VITE ... ready`.
-2. Tab A: sign in as `regional@embla.example`, password `embla`, clinic **Embla Clinic Boston**. You are Morgan Hale, CPO.
-3. Tab B: open http://localhost:4100/#purchasing (no sign-in).
-4. Real Össur items must be in BC's catalog (done 2.12.2026). Check: in tab B nothing to do; in step 4 the search finds
-   "BALANCE FOOT". If it doesn't: `node bc/scripts/profisee-sync.mjs --pages 1783-2017 --size 500 --company 334` (about 10 min).
+1. Git Bash: `cd ~/dev/emblaEMR && npm run dev:core`. Wait until it says `VITE ... ready`.
+2. **Tab A**: open http://localhost:5174. Sign in: email `regional@embla.example`, password `embla`, clinic
+   **Embla Clinic Boston**. Bottom left now says **Morgan Hale, CPO (clinician)**.
+3. **Tab B**: open http://localhost:4100/#purchasing. The page title is *Business Central*, tab **Purchasing** is selected.
 
-## 1. Find the patient
+---
 
-Top search bar → type `Davis` → pick **Lucie Davis (#109)**.
+## 1. Open the patient (tab A)
 
-**You should see:** the patient screen. Left: profile, balances and **Patient Prescriptions**, each with a BC job no.
-(green tag, e.g. `J00028`) and the buttons **🛒 Order · From stock · Orders**.
+1. Click the search bar at the very top (*Search Patient by Name, ID, SSN…*). Type `Davis`.
+2. In the list that drops down, click **# 109 | Davis, Lucie**.
 
-## 2. Create a prescription (this opens a job in BC)
+**You should see:** the patient screen. On the left: her photo circle "LD", then the blue balance box, then
+**Patient Prescriptions** with three old, delivered prescriptions. On the right: a dark tab bar
+(*Patient Summary, Personal Information, … Purchasing BC …*).
 
-Left: **New Prescription** (or the **Work in Progress** tab → **New order**).
-Type **Prosthesis**, side **Left**, any diagnosis, practitioner `Morgan Hale`, item **Below-knee prosthesis** qty 1 → **Create order**.
+## 2. Create a prescription (tab A)
 
-**You should see:** the order page `ORD-000xx`. Within a few seconds the top right shows
-**Purchasing · BC job J000xx** with **🛒 Order devices / Consume from stock / Orders & devices**. If not, reload the page:
-the EMR sends "create job" to BC in the background.
+1. On the left, in the **Patient Prescriptions** box, click the dark button **New Prescription** (top right of the box).
+2. A form **New prescription** opens on the right. Fill in:
+   - **Type**: `Prosthesis`
+   - **Side**: `Left`
+   - **Diagnosis**: `History of lower limb amputation (situation) ★`
+   - **Practitioner**: `Morgan Hale`
+3. In the item list below, find **Below-knee prosthesis, molded socket, endoskeletal** (PRO-1001) and set **Qty** to `1`.
+4. Bottom right: click **Create prescription** (once).
 
-## 3. Open purchasing for this prescription
+**You should see:** a new page with the prescription's number at the top, e.g. **ORD-00006 · Prosthesis** with a pink
+*Referral* tag. Within a few seconds, on the **right side of that header**, this appears:
+*Purchasing · BC job J00025* and three buttons **🛒 Order devices**, **Consume from stock**, **Orders & devices**.
+(If they don't appear within 10 seconds, reload the page.) Write down your job no.: `J000__`.
 
-Click **🛒 Order devices** (top right of the order page).
+## 3. Open Purchasing for this prescription (tab A)
 
-**You should see:** the patient's **Purchasing** tab, with BC's **New order** page inside it. The chips at the top say
-JOB `J000xx`, PATIENT Lucie Davis, CASE `ORD-000xx`, CPO Morgan Hale. Five tabs: New order · Consume from stock ·
-Order history · Job summary · Received devices. (Tip: the button left of the search bar folds the EMR menu away for more room.)
+Click the blue **🛒 Order devices** (top right of the prescription page).
 
-## 4. Order a device
+**You should see:** you are back on Lucie Davis, tab **Purchasing** (white, selected). Inside it, the Business
+Central page:
+- a line of grey labels: **JOB** J000__ · **PAYER** Medicare · **CASE** ORD-000__ · **LOCATION** MAIN · **CPO** Morgan Hale
+- below it **five tabs**: **New order** (selected, blue) · Consume from stock · Order history · Job summary · Received devices
+- left: **Add products** (search and item list); right: **Basket** and **Delivery**.
 
-1. Search `balance foot s c1 s22`.
-2. **You should see:** "BALANCE FOOT S C1 S22 L / LBR / R / RBR", vendor **Ossur Americas Inc**, **$551.00**, tag
-   **Profisee** (from Profisee, not yet a BC item). Same items and prices as in the Purchase Module.
-3. **+ Add** on `BSP0122L`. It appears in the **Basket** with the total.
-4. **Delivery**: requested delivery date a week from today. Leave Acute unticked.
-5. **Send order**.
+Tip: the square button left of the top search bar hides the EMR menu and gives the page more room.
 
-**You should see:** a green message `PR-000xx sent: 1 To Be Ordered`, and the line under **Purchase requests for this
-job**. BC created the item from the catalog as item no. **3100000097** (the clinic's NAV code from Profisee).
+## 4. Order the device (tab A, tab New order)
 
-*Optional, to see a rule:* add `ORT-2001` with qty **25** and send: that line goes **On Hold** (over the clinic limit of 20).
+1. Click the search box in **Add products** (*Item no., description, vendor item no. or HCPCS*). Type exactly:
+   `balance foot s c1 s22`
+2. **You should see** "4 found" and four rows **BALANCE FOOT S C1 S22 L / LBR / R / RBR**, vendor
+   **Ossur Americas Inc**, unit cost **$551.00**, each with a yellow **Profisee** tag (= from Profisee, not yet in BC).
+3. On the row **BSP0122L** (BALANCE FOOT S C1 S22 L), click the blue **🛒 Add** button at the far right.
+4. **You should see** the item in the **Basket** on the right, qty 1, total cost **$551.00**.
+5. In **Delivery** (right, under the basket):
+   - **Delivery**: `To clinician`
+   - **Requested delivery date**: a date one week from today
+   - leave **Acute** and **Already ordered on the vendor's website** unticked
+6. Click the blue **Send order** at the bottom of **Delivery**.
 
-## 5. Follow it in Order history
+**You should see:** a green bar at the top: **PR-000__ sent: 1 To Be Ordered**. The basket is empty again.
+Under the item list, **Purchase requests for this job** shows your line with status **To Be Ordered**.
+BC has now created the item with the clinic's item no. **3100000097**.
 
-Tab **Order history**.
+## 5. See it in Order history (tab A)
 
-**You should see:** your line with status **To Be Ordered**; the cue "To be ordered" counts it. Click the line: the side
-panel shows PO (none yet), vendor, and the timeline with only **Requested** done.
+1. Click the tab **Order history** (third of the five tabs).
+2. **You should see** boxes on top (*Open lines, To be ordered, …*) and a list below with your line:
+   job J000__, **BALANCE FOOT S C1 S22 L**, status **To Be Ordered** (grey), item no. **3100000097**, Ossur Americas Inc.
+3. Click the line. **You should see** a panel on the right: details and a timeline where only **Requested** is green.
+4. Leave tab A here.
 
-## 6. Procurement orders it (tab B)
+## 6. Procurement orders it from the vendor (tab B)
 
-Tab B, section **Purchase requests from CPOs**: your line, **To Be Ordered**.
-Click **Requisition worksheet: Carry Out Action Message**.
+1. Go to **tab B** (http://localhost:4100/#purchasing). Reload it (F5).
+2. Section **Purchase requests from CPOs (BC page)**: your line, item 3100000097, status **To Be Ordered**.
+3. Just above that list: click the button **Requisition worksheet: Carry Out Action Message (1 to be ordered)**.
 
-**You should see:** the line becomes **Ordered** and gets a PO no.; the PO is listed under **Purchase orders**.
-(An On Hold line has **Release** / **Cancel** here.)
-Back in tab A → Order history (wait a few seconds or reload): **Ordered**, PO no. in the side panel.
+**You should see:** your line's status becomes **Ordered** with a PO no. (e.g. `PO-00012`). Further down, section
+**Purchase orders**, the same PO is listed with status **Open**.
 
-## 7. The vendor confirms a date (tab B)
+## 7. The vendor confirms a delivery date (tab B)
 
-**Purchase orders** → your PO → **Vendor confirms** (it takes your requested date as the promised date).
+In **Purchase orders**, on your PO's row, click **Vendor confirms** (in the last column).
 
-**You should see** in tab A: **Expected** = the promised date; timeline **Ordered ✓, Vendor confirmed ✓**.
-(If the promised date passes without receipt the line turns **Delayed**, like the microprocessor knee on `J00026`.)
+**You should see:** a message "PO-000__: vendor promised <your requested date>". The **Vendor confirms** button is gone;
+**Receive** remains.
+
+Check tab A → **Order history** (it refreshes by itself every few seconds, or press F5): status **Ordered** (blue),
+**Expected** = the promised date. Click the line: timeline **Requested ✓ Ordered ✓ Vendor confirmed ✓**.
 
 ## 8. The goods arrive (tab B)
 
-**Purchase orders** → your PO → **Receive**.
+In **Purchase orders**, on your PO's row, click **Receive**.
 
-**You should see** in tab A:
-- Order history: **Received**, with a **Delivered** date.
-- **Received devices**: the Balance Foot under your job, "Purchase receipt", PO no.
-- The item is now on the clinic's stock (BC location MAIN).
+**You should see:** "PO-000__ received: 1 × 3100000097 on stock". The PO's status is **Received**.
 
-## 9. Put it on the patient's job (consume from stock)
+Check tab A:
+- **Order history**: status **Received** (green), **Delivered** = today. The **Received** box counts 1.
+- tab **Received devices**: under your job, **BALANCE FOOT S C1 S22 L**, How: **Purchase receipt**, Reference: your PO no.
 
-Tab **Consume from stock** → in the big scan box type `3100000097` → Enter.
-(A real clinic scans the barcode. Lot- or serial-tracked items ask for the lot/serial; try **Test barcodes** → a GS1 label.)
-The line appears on the right → **Post to job**.
+## 9. Put the device on the patient's job (tab A, tab Consume from stock)
 
-**You should see:** "1 line(s) posted to job J000xx", the item under **Items posted to this job**, and in
-**Received devices** a second row "Scanned to job".
+The device is now on the clinic's shelf (stock). Booking it to the patient's job is a separate step, as in a real clinic.
 
-## 10. Job summary
+1. Click the tab **Consume from stock**.
+2. Click the big box **Scan barcode…** and type `3100000097`. Press **Enter**.
+   (In a clinic you scan the barcode. Here you type the item no.)
+3. **You should see** a green message "3100000097 added." and on the right, under **Lines to post**, the Balance Foot,
+   qty 1, "1 in stock".
+4. Click the blue **Post to job** (right, under the line).
 
-Tab **Job summary**.
+**You should see:** "1 line(s) posted to job J000__." The item is listed under **Items posted to this job**.
+In **Received devices** there is a second row for it, How: **Scanned to job**.
 
-**You should see:** ordered, received and consumed amounts for this job, the bar (green = received), orders and
-consumed items side by side.
+## 10. Job summary (tab A)
 
-## 11. The clinic's view
+Click the tab **Job summary**.
 
-EMR menu **Purchasing → Clinic Order History**.
+**You should see:** the job's header (job, case, created), **Received $551**, **Consumed from stock**, a bar that is green
+(received), **Orders** on the left (1 line, Received) and **Consumed from stock** on the right (1 line).
 
-**You should see:** "All orders in the clinic": every line of every patient, yours included, with cues (Delayed, On hold …).
-Click your line → **Open in the patient's purchasing** → you are back on Lucie Davis's Purchasing tab, on that line.
-**Purchasing → New Order** lists the open prescriptions to order for.
+## 11. The whole clinic (tab A)
 
-## 12. Optional: finish the prescription
+1. Left menu: **Purchasing** → **Clinic Order History BC**.
+2. **You should see** "All orders in the clinic": your line, with the case no. next to the job.
+3. Click your line → in the panel on the right, click **Open in the patient's purchasing →**.
+   You land on Lucie Davis → Purchasing, on that line.
+4. Left menu: **Purchasing** → **New Order BC** lists open prescriptions; **🛒 Order devices** on a row is the same as step 3.
 
-Back on the order page (tab A): **Move to …** through the steps to **Delivered** (serial numbers for serial-tracked items).
-BC then books the usage and invoices the payer and the patient (see DEMO.md act 1).
+## 12. Optional: deliver the prescription
+
+1. Open the prescription (tab A: Lucie Davis → left, click its name, or **Work in Progress** → the ORD no.).
+2. Click **Move to Evaluation**, **Move to Measurement**, … until **Move to Delivered**. Delivery asks for a serial
+   no. for serial-tracked items (type e.g. `KN-2026-001`) → **Confirm delivery**.
+3. BC books the usage and, about 15 seconds later, invoices the payer and the patient (see DEMO.md act 1).
+
+---
+
+## Start again
+
+Ask Claude to "clear the test data": it backs up both databases (`bc/data/backups/`, `server/data/us/backups/`) and
+removes the prescriptions, BC jobs and purchasing made since a given date, putting stock back.
 
 ## If something is off
 
 | Problem | Fix |
 |---|---|
-| No **Purchasing · BC job** on the order page | Reload after a few seconds; check **Maintenance → Integration (BC)** for a failed message |
-| Search finds no "BALANCE FOOT" | The Profisee sync hasn't run on this machine: step 0.4 |
-| Page shows old data | Reload (tab A) or **↻ Refresh**; Order history polls every few seconds |
-| BC pages don't load at all | BC (:4100) is down: in Git Bash Ctrl+C, then `npm run dev:core` |
-| Old look on BC pages | Ctrl+Shift+R |
+| After **Create prescription** no *Purchasing · BC job* appears | Wait 10 s and reload. Still nothing: menu **Maintenance → Integration (BC)**, look for a failed message |
+| Search finds nothing for `balance foot s c1 s22` | BC (:4100) is down or the Profisee catalog isn't on this machine. Open http://localhost:4100: if it doesn't load, see the last row |
+| You can't find **Order history** | It is the third of the five tabs right under the grey labels (JOB, PAYER …) |
+| Tab B doesn't show your line | Reload tab B (F5) |
+| A page looks old | Ctrl+Shift+R |
+| BC pages don't load at all | BC has stopped. In Git Bash: Ctrl+C, then `npm run dev:core` |
