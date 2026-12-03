@@ -9,7 +9,16 @@
     @media (prefers-color-scheme: dark) { :root { --bg: #11161d; --surface: #1a2129; --surface2: #151b22; --ink: #e6ebf0; --muted: #9daab8; --line: #2c3742; --accent: #5cc0c9; --good: #5cc28d; --bad: #f08a66; --hover: #20303a; } }
     * { box-sizing: border-box; }
     body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, "Segoe UI", sans-serif; }
-    header { background: var(--accent); color: var(--bg); padding: 12px 16px; }
+    header { background: var(--accent); color: var(--bg); padding: 12px 16px; display: flex; align-items: center; gap: 16px; }
+    header h1 { flex: 1; }
+    /* Demo switch (same look as the EMR's) */
+    .demo-switch { display: inline-flex; align-items: center; gap: 8px; border: 1px solid rgba(255,255,255,.5); background: rgba(255,255,255,.12);
+      border-radius: 999px; padding: 4px 12px 4px 5px; font: 700 13px "Segoe UI", sans-serif; color: #fff; cursor: pointer; white-space: nowrap; }
+    .demo-switch .track { position: relative; width: 34px; height: 20px; border-radius: 10px; background: rgba(255,255,255,.35); flex: none; }
+    .demo-switch .knob { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .15s; }
+    .demo-switch[aria-checked='true'] { background: #fff4d6; border-color: #f59e0b; color: #7a4d00; }
+    .demo-switch[aria-checked='true'] .track { background: #f59e0b; }
+    .demo-switch[aria-checked='true'] .knob { left: 16px; }
     h1 { font-size: 18px; margin: 0; } h1 small { font-weight: 400; opacity: .85; }
     h2 { font-size: 16px; margin: 28px 0 6px; }
     h3 { font-size: 13px; margin: 14px 0 6px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
@@ -64,8 +73,10 @@
   </style>
 </head>
 <body>
-  <header><h1>Business Central <small>(simulated) · Jobs, customers and integration setup</small></h1></header>
-  <div class="guide-banner"><b>Demo on:</b> press the glowing buttons with an orange number, in order (steps of docs/WALKTHROUGH-purchasing.md). <a href="?guide=0#purchasing">Demo off</a></div>
+  <header><h1>Business Central <small>(simulated) · Jobs, customers and integration setup</small></h1>
+    <button type="button" role="switch" id="demoSwitch" class="demo-switch" aria-checked="false"
+      title="Demo: show which button to press in the purchasing walkthrough (steps 6–8 here)"><span class="track"><span class="knob"></span></span><span id="demoLabel">Demo off</span></button></header>
+  <div class="guide-banner"><b>Demo on:</b> press the glowing buttons with an orange number, in order (steps of docs/WALKTHROUGH-purchasing.md). Turn it off with the Demo switch at the top right.</div>
   <nav class="tabs" id="tabs">
     <a href="#jobs" data-tab="jobs">Jobs <span class="badge" id="count-jobs"></span></a>
     <a href="#customers" data-tab="customers">Customers <span class="badge" id="count-customers"></span></a>
@@ -683,7 +694,18 @@
       try { if (g !== null) localStorage.setItem('bc.guide', g === '1' ? '1' : '0'); } catch { /* storage blocked */ }
       let on = g === '1';
       try { on = on || (g === null && localStorage.getItem('bc.guide') === '1'); } catch { /* storage blocked */ }
-      document.body.classList.toggle('guide-on', on);
+      const apply = (v) => {
+        document.body.classList.toggle('guide-on', v);
+        $('demoSwitch').setAttribute('aria-checked', String(v));
+        $('demoLabel').textContent = v ? 'Demo on' : 'Demo off';
+      };
+      apply(on);
+      // The back office's own switch: this tab may be opened directly, without ?guide=1.
+      $('demoSwitch').onclick = () => {
+        on = !on;
+        try { localStorage.setItem('bc.guide', on ? '1' : '0'); } catch { /* storage blocked */ }
+        apply(on);
+      };
     }
 
     // ---- Tabs: one per BC page. The URL hash picks the tab. ----
