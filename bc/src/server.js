@@ -731,33 +731,40 @@ app.get('/purchasing/request/search', route((req) => {
   const q = String(req.query.q ?? '').trim().toLowerCase();
   const vendor = String(req.query.vendor ?? '');
   const location = String(req.query.location ?? 'MAIN');
-  const match = (r) => (!q || [r.no, r.description, r.vendorItemNo, r.hcpcs].some((v) => String(v ?? '').toLowerCase().includes(q)))
-    && (!vendor || r.vendor === vendor);
+  // Words, in any order: each must appear (BC items: as a substring; catalog: as a word prefix, through FTS5).
+  const words = q.match(/[\p{L}\p{N}][\p{L}\p{N}\-./]*/gu) ?? [];
+  const match = (r) => {
+    const hay = [r.no, r.description, r.vendorItemNo, r.hcpcs, r.vendor].map((v) => String(v ?? '').toLowerCase()).join(' ');
+    return words.every((w) => hay.includes(w)) && (!vendor || r.vendor === vendor);
+  };
   const items = db.prepare('SELECT * FROM items ORDER BY no').all().map((i) => ({
     kind: 'item', no: i.no, entryNo: null, description: i.description, vendor: vendorFor(i), vendorItemNo: i.vendor_item_no ?? null,
     hcpcs: i.hcpcs, unitCost: unitCostOf(i), inBc: true, tracking: i.tracking,
     stock: db.prepare('SELECT qty FROM item_stock WHERE item_no = ? AND location = ?').get(i.no, location)?.qty ?? 0,
   }));
-  // Filtered in SQL: with a Profisee sync the catalog can hold thousands of rows.
-  const catalog = db.prepare(
-    `SELECT * FROM catalog_items WHERE item_no IS NULL
-       AND (? = '' OR lower(entry_no || ' ' || description || ' ' || vendor_item_no || ' ' || ifnull(hcpcs, '')) LIKE ?)
-       AND (? = '' OR vendor = ?)
-     ORDER BY source, entry_no LIMIT 200`,
-  ).all(q, `%${q}%`, vendor, vendor).map((c) => ({
+  // The catalog (~120k rows with Profisee): full-text search through the FTS5 index (db.js), best matches first.
+  // Each word is a prefix: "bala foot s22" → "bala"* "foot"* "s22"*. Without words: the first 200 in order.
+  const ftsQuery = words.map((w) => `"${w.replace(/"/g, '')}"*`).join(' ');
+  let catalogRows; let catalogTotal;
+  if (ftsQuery) {
+    const from = `FROM catalog_fts f JOIN catalog_items c ON c.rowid = f.rowid
+      WHERE catalog_fts MATCH ? AND c.item_no IS NULL AND (? = '' OR c.vendor = ?)`;
+    catalogRows = db.prepare(`SELECT c.* ${from} ORDER BY bm25(catalog_fts, 10.0, 5.0, 1.0, 2.0, 1.0) LIMIT 200`).all(ftsQuery, vendor, vendor);
+    catalogTotal = db.prepare(`SELECT COUNT(*) AS n ${from}`).get(ftsQuery, vendor, vendor).n;
+  } else {
+    const where = "WHERE item_no IS NULL AND (? = '' OR vendor = ?)";
+    catalogRows = db.prepare(`SELECT * FROM catalog_items ${where} ORDER BY source, entry_no LIMIT 200`).all(vendor, vendor);
+    catalogTotal = db.prepare(`SELECT COUNT(*) AS n FROM catalog_items ${where}`).get(vendor, vendor).n;
+  }
+  const catalog = catalogRows.map((c) => ({
     kind: 'catalog', no: null, entryNo: c.entry_no, description: c.description, vendor: c.vendor, vendorItemNo: c.vendor_item_no,
     hcpcs: c.hcpcs, unitCost: c.unit_cost, inBc: false, tracking: c.tracking, stock: null,
     source: c.source, currency: c.currency, vendorUnitCost: c.vendor_unit_cost, uom: c.uom,
   }));
-  // How many catalog entries match in all (the list shows the first 200), like the Purchase Module's "19611 Found".
-  const catalogTotal = db.prepare(
-    `SELECT COUNT(*) AS n FROM catalog_items WHERE item_no IS NULL
-       AND (? = '' OR lower(entry_no || ' ' || description || ' ' || vendor_item_no || ' ' || ifnull(hcpcs, '')) LIKE ?)
-       AND (? = '' OR vendor = ?)`,
-  ).get(q, `%${q}%`, vendor, vendor).n;
   // Vendors to filter by: the simulation's own plus the catalog's (named ones first, then codes).
   const catalogVendors = db.prepare("SELECT DISTINCT vendor FROM catalog_items WHERE item_no IS NULL ORDER BY vendor GLOB '*[a-z]*' DESC, vendor").all().map((r) => r.vendor);
-  const rows = [...items, ...catalog].filter(match);
+  // BC items are filtered here (a few hundred); catalog rows already matched in SQL (prefixes, so not re-filtered).
+  const rows = [...items.filter(match), ...catalog];
   return { vendors: [...new Set([...Object.values(VENDORS).map((v) => v.name), ...catalogVendors])], rows,
     total: rows.filter((r) => r.inBc).length + catalogTotal };
 }));

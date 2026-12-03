@@ -235,6 +235,30 @@ export function openDb() {
   if (!db.prepare('PRAGMA table_info(items)').all().some((c) => c.name === 'vendor')) db.exec('ALTER TABLE items ADD COLUMN vendor TEXT');
   db.exec('CREATE TABLE IF NOT EXISTS profisee_items (code TEXT PRIMARY KEY, data TEXT NOT NULL, page TEXT, synced_at TEXT NOT NULL)');
 
+  // Full-text search on the catalog (3.12.2026): an FTS5 index over catalog_items, so a search finds the words in any
+  // order, by prefix ("bala*"), ranked by relevance, without reading all ~120k rows (LIKE '%…%' did). External content:
+  // the index points at catalog_items' rowids; triggers keep it in step, and it is rebuilt at every start (~0.3 s), since
+  // a VACUUM (e.g. a backup copy) may renumber those rowids. Tokens keep '-', '.' and '/' (item nos. like CB-UB-301).
+  db.exec(`
+    CREATE VIRTUAL TABLE IF NOT EXISTS catalog_fts USING fts5(description, vendor_item_no, vendor, hcpcs, entry_no,
+      content='catalog_items', content_rowid='rowid', tokenize="unicode61 remove_diacritics 2 tokenchars '-./'");
+    CREATE TRIGGER IF NOT EXISTS catalog_fts_ai AFTER INSERT ON catalog_items BEGIN
+      INSERT INTO catalog_fts(rowid, description, vendor_item_no, vendor, hcpcs, entry_no)
+      VALUES (new.rowid, new.description, new.vendor_item_no, new.vendor, new.hcpcs, new.entry_no);
+    END;
+    CREATE TRIGGER IF NOT EXISTS catalog_fts_ad AFTER DELETE ON catalog_items BEGIN
+      INSERT INTO catalog_fts(catalog_fts, rowid, description, vendor_item_no, vendor, hcpcs, entry_no)
+      VALUES ('delete', old.rowid, old.description, old.vendor_item_no, old.vendor, old.hcpcs, old.entry_no);
+    END;
+    CREATE TRIGGER IF NOT EXISTS catalog_fts_au AFTER UPDATE OF description, vendor_item_no, vendor, hcpcs, entry_no ON catalog_items BEGIN
+      INSERT INTO catalog_fts(catalog_fts, rowid, description, vendor_item_no, vendor, hcpcs, entry_no)
+      VALUES ('delete', old.rowid, old.description, old.vendor_item_no, old.vendor, old.hcpcs, old.entry_no);
+      INSERT INTO catalog_fts(rowid, description, vendor_item_no, vendor, hcpcs, entry_no)
+      VALUES (new.rowid, new.description, new.vendor_item_no, new.vendor, new.hcpcs, new.entry_no);
+    END;
+  `);
+  db.exec("INSERT INTO catalog_fts(catalog_fts) VALUES('rebuild')");
+
   // UC-06 Item not in catalogue (3.12.2026, BC option): a purchase request line may ask for an item BC doesn't have yet.
   // The line waits as 'Pending Item Creation' without an item no. until the Master data team approves the
   // New Item Request. SQLite can't change a CHECK or NOT NULL in place, so purchase_request_lines is rebuilt once.

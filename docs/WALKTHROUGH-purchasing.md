@@ -71,7 +71,8 @@ Tip: the square button left of the top search bar hides the EMR menu and gives t
 
 1. Click the search box in **Add products** (*Item no., description, vendor item no. or HCPCS*). Type exactly:
    `balance foot s c1 s22`
-2. **You should see** "4 found" and four rows **BALANCE FOOT S C1 S22 L / LBR / R / RBR**, vendor
+2. **You should see** at the top **BALANCE FOOT S C1 S22 L / LBR / R / RBR** (best matches first; the words can be in
+   any order and may be cut short, e.g. `foot balance s22` or `bala foot`), vendor
    **Ossur Americas Inc**, unit cost **$551.00**, each with a yellow **Profisee** tag (= from Profisee, not yet in BC).
 3. On the row **BSP0122L** (BALANCE FOOT S C1 S22 L), click the blue **🛒 Add** button at the far right.
 4. **You should see** the item in the **Basket** on the right, qty 1, total cost **$551.00**.
