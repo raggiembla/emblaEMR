@@ -63,6 +63,8 @@ body.embed .brand { display: none; }
 /* A marked table cell (clinic view, step 11): badge inside the cell, the list's scroll area would cut it off outside. */
 .guide-on td[data-guide] { outline-offset: -2px; padding-left: 40px; }
 .guide-on td[data-guide]::after { top: 50%; left: 8px; transform: translateY(-50%); }
+/* New order: a catalog row has no BC stock yet. */
+.not-in-bc { color: #8a6a1f; font-size: 12px; white-space: nowrap; cursor: help; }
 /* Done (guide-done.js): the step's button was used. Grey ✓ badge, no ring, no glow. */
 .guide-on .guide-done[data-guide] { outline: none; animation: none; }
 .guide-on .guide-done[data-guide]:not(.tab)::after, .guide-on .tab.guide-done[data-guide]::before {

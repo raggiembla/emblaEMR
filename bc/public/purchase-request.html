@@ -157,6 +157,16 @@
       await loadLines();
     }
 
+    // In stock: BC items have a stock figure (red at 0). Catalog/Profisee rows aren't BC items yet, so BC has no stock
+    // for them: "Not in BC" (BC creates the item when the order is sent).
+    function stockCell(x) {
+      if (x.inBc) return el('td', String(x.stock), `num ${x.stock <= 0 ? 'err' : ''}`);
+      const td = el('td', 'Not in BC', 'num not-in-bc');
+      td.title = 'Only in the vendor\'s catalog (Profisee), not yet an item in Business Central, so BC has no stock for it. '
+        + 'Sending the order creates the item in BC and orders it from the vendor.';
+      return td;
+    }
+
     let searchTimer;
     async function search() {
       if (!ctx) return;
@@ -185,7 +195,7 @@
         const actions = el('td', '', 'num');
         actions.append(add);
         tr.append(no, desc, el('td', x.vendor), el('td', x.hcpcs ?? '', 'mono'), cost,
-          el('td', x.inBc ? String(x.stock) : '–', `num ${x.inBc && x.stock <= 0 ? 'err' : ''}`), actions);
+          stockCell(x), actions);
         return tr;
       });
       $('results').replaceChildren(...(rows.length ? rows : [emptyRow(7, code
