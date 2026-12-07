@@ -4,6 +4,7 @@ import { useApi } from './api';
 import { bcPage, resourceNo } from './bc';
 import { useSession } from './session';
 import { useGuide } from './sidebar';
+import { demoRun } from './guideDone';
 
 // UC-07 Purchase request in BC (1.12.2026). What the EMR keeps of purchasing in the Business Central option: a button
 // that opens BC's Purchase Request page for the job, and the statuses read back through GetPurchaseStatuses.
@@ -68,7 +69,7 @@ export function PurchasingFrame({ jobs }: { jobs: PurchasingJob[] }) {
   const line = params.get('line'); // a purchase line to open in Order history (from the clinic's list)
   // The prescription's billing codes: New order suggests devices for them ("By reimbursement code").
   const hcpcs = params.get('hcpcs') ?? jobs.find((j) => j.jobNo === job)?.hcpcs?.join(',') ?? '';
-  const src = bcPage(file, { job, resource: resourceNo(session.user.name), embed: '1', guide: guide ? '1' : '0',
+  const src = bcPage(file, { job, resource: resourceNo(session.user.name), embed: '1', guide: guide ? '1' : '0', run: demoRun(),
     ...(line ? { line } : {}), ...(hcpcs ? { hcpcs } : {}) }) + (hash ? `#${hash}` : '');
   return (
     <div className="pf">

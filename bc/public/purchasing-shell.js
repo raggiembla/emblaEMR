@@ -15,8 +15,8 @@ export const guide = (() => {
   if (g !== null) return g === '1';
   try { return localStorage.getItem('bc.guide') === '1'; } catch { return false; }
 })();
-// Walkthrough step per tab (docs/WALKTHROUGH-purchasing.md).
-const TAB_STEP = { history: '5', consume: '9', job: '10' };
+// Walkthrough step per tab (docs/WALKTHROUGH-purchasing.md). A step with several clicks on one page is 9a, 9b, 9c.
+const TAB_STEP = { history: '5', consume: '9a', job: '10' };
 
 const TABS = [
   ['order', 'New order', 'purchase-request.html'],
@@ -89,9 +89,14 @@ export async function renderShell(active, { clinic = false } = {}) {
   // Simulation only: Procurement's side (BC's back office) in another browser tab, to play both roles in a test.
   const proc = el('a', 'Procurement in BC ↗', 'sim-link');
   proc.href = `${BASE}/${guide ? '?guide=1' : ''}#purchasing`;
-  proc.dataset.guide = '6';
+  proc.dataset.guide = '6a';
   proc.target = '_blank';
-  proc.rel = 'noopener';
+  // Opened by script, in one named tab: the back office can then close itself and land back on the EMR tab
+  // ("Back to the EMR" there), and a second click reuses that tab instead of opening another.
+  proc.onclick = (ev) => {
+    const w = window.open(proc.href, 'bc-backoffice');
+    if (w) { ev.preventDefault(); w.focus(); }
+  };
   proc.title = 'Simulation: BC\'s back office, where Procurement carries out the worksheet, confirms and receives purchase orders';
   bar.append(el('div', '', 'spacer'), proc);
   header.append(bar, nav);

@@ -6,6 +6,7 @@ import { purchasingLink } from '../../BcPurchases';
 import { Status } from '../../components';
 import { useSession } from '../../session';
 import { useGuide } from '../../sidebar';
+import { demoRun } from '../../guideDone';
 
 // Sidebar → Purchasing (1.12.2026). The clinic's purchasing is Business Central's Clinic Purchasing pages; the EMR
 // only opens them. Two entry points without a patient first:
@@ -18,7 +19,7 @@ export function ClinicOrderHistory() {
   const { session } = useSession();
   const { guide } = useGuide();
   const navigate = useNavigate();
-  const src = bcPage('purchasing.html', { resource: resourceNo(session.user.name), embed: '1', guide: guide ? '1' : '0' }) + '#history';
+  const src = bcPage('purchasing.html', { resource: resourceNo(session.user.name), embed: '1', guide: guide ? '1' : '0', run: demoRun() }) + '#history';
   const bcOrigin = new URL(src, location.href).origin;
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {

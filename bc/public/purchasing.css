@@ -63,6 +63,13 @@ body.embed .brand { display: none; }
 /* A marked table cell (clinic view, step 11): badge inside the cell, the list's scroll area would cut it off outside. */
 .guide-on td[data-guide] { outline-offset: -2px; padding-left: 40px; }
 .guide-on td[data-guide]::after { top: 50%; left: 8px; transform: translateY(-50%); }
+/* Done (guide-done.js): the step's button was used. Grey ✓ badge, no ring, no glow. */
+.guide-on .guide-done[data-guide] { outline: none; animation: none; }
+.guide-on .guide-done[data-guide]:not(.tab)::after, .guide-on .tab.guide-done[data-guide]::before {
+  content: '✓ ' attr(data-guide); background: #d5dae0; color: #56606b; box-shadow: none; }
+/* The Procurement link sits at the very top of the page: badge inside it, or the page edge cuts it off. */
+.guide-on .sim-link[data-guide] { padding-left: 34px; }
+.guide-on .sim-link[data-guide]::after { top: 50%; left: 4px; transform: translateY(-50%); }
 @media (prefers-reduced-motion: reduce) { .guide-on [data-guide] { animation: none; } }
 
 main { padding: 16px 20px 40px; }

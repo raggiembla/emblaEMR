@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Business Central Setup</title>
+  <script src="guide-done.js"></script>
   <style>
     :root { --bg: #f4f5f7; --surface: #ffffff; --surface2: #f7f9fa; --ink: #1b2430; --muted: #5d6877; --line: #d8dde3; --accent: #0f6b75; --good: #1f7a4d; --bad: #a8401c; --hover: #eef5f6; }
     @media (prefers-color-scheme: dark) { :root { --bg: #11161d; --surface: #1a2129; --surface2: #151b22; --ink: #e6ebf0; --muted: #9daab8; --line: #2c3742; --accent: #5cc0c9; --good: #5cc28d; --bad: #f08a66; --hover: #20303a; } }
@@ -67,16 +68,36 @@
     .guide-on [data-guide]::after { content: attr(data-guide); position: absolute; top: -11px; left: -11px; z-index: 5; pointer-events: none;
       min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #f59e0b; color: #1b1300; border: 2px solid #fff;
       font: 800 11px/16px "Segoe UI", sans-serif; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+    /* Buttons in a table row (Vendor confirms, Receive): the number sits inside the button, so it covers no text. */
+    .guide-on td button[data-guide] { padding-left: 34px; }
+    .guide-on td button[data-guide]::after { top: 50%; left: 4px; transform: translateY(-50%); border-width: 1px; }
+    /* Demo: after step 8 (Receive), a bar that takes the presenter back to the EMR tab. */
+    .back-emr { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+      background: #0f5132; color: #fff; padding: 12px 16px; font-size: 15px; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+    .back-emr[hidden] { display: none; }
+    .back-emr span { flex: 1 1 320px; }
+    .back-emr button { background: #f59e0b; color: #1b1300; border: 0; border-radius: 8px; padding: 10px 20px;
+      font: 800 16px "Segoe UI", sans-serif; cursor: pointer; animation: guide-pulse 2s ease-in-out infinite; }
+    .back-emr button:hover { background: #fbbf24; }
+    /* Done (guide-done.js): the step's button was used. Grey ✓ badge, no ring, no glow. */
+    .guide-on .guide-done[data-guide] { outline: none; animation: none; }
+    .guide-on .guide-done[data-guide]::after { content: '✓ ' attr(data-guide); background: #d5dae0; color: #56606b; box-shadow: none; }
     @media (prefers-reduced-motion: reduce) { .guide-on [data-guide] { animation: none; } }
     .guide-banner { display: none; background: #fff4d6; color: #5c3d00; padding: 6px 16px; font-size: 13px; }
     .guide-on .guide-banner { display: block; }
+    .guide-banner #guideNext b { background: #f59e0b; color: #1b1300; border-radius: 9px; padding: 0 6px; }
+    .guide-banner .guide-small { color: #8a6a1f; margin-left: 8px; font-size: 12px; }
   </style>
 </head>
 <body>
   <header><h1>Business Central <small>(simulated) · Jobs, customers and integration setup</small></h1>
     <button type="button" role="switch" id="demoSwitch" class="demo-switch" aria-checked="false"
       title="Demo: show which button to press in the purchasing walkthrough (steps 6–8 here)"><span class="track"><span class="knob"></span></span><span id="demoLabel">Demo off</span></button></header>
-  <div class="guide-banner"><b>Demo on:</b> press the glowing buttons with an orange number, in order (steps of docs/WALKTHROUGH-purchasing.md). Turn it off with the Demo switch at the top right.</div>
+  <div class="guide-banner"><b>Demo · next:</b> <span id="guideNext"></span> <span class="guide-small">Orange number = press next, grey ✓ = done. The Demo switch (top right) turns this off.</span></div>
+  <div class="back-emr" id="backEmr" hidden>
+    <span><b>✓ Procurement's part is done</b> (ordered, confirmed, received). The device is on the clinic's shelf: go back to the EMR and put it on the patient's job (step 9).</span>
+    <button type="button" id="backEmrBtn">← Back to the EMR</button>
+  </div>
   <nav class="tabs" id="tabs">
     <a href="#jobs" data-tab="jobs">Jobs <span class="badge" id="count-jobs"></span></a>
     <a href="#customers" data-tab="customers">Customers <span class="badge" id="count-customers"></span></a>
@@ -115,7 +136,7 @@
       break a rule wait here <b>On Hold</b> (<b>Release</b> or <b>Cancel</b>). <b>Acute</b> lines and lines already ordered on the
       vendor's website became purchase orders at once; the rest are <b>To Be Ordered</b> on the requisition worksheet until you carry
       it out. The EMR reads every status through GetPurchaseStatuses.</p>
-    <div class="toolbar"><button id="carryOut" data-guide="6">Requisition worksheet: Carry Out Action Message</button> <span id="prMsg"></span></div>
+    <div class="toolbar"><button id="carryOut" data-guide="6b">Requisition worksheet: Carry Out Action Message</button> <span id="prMsg"></span></div>
     <div id="requestLines"></div>
     <h2>New item requests (Master data)</h2>
     <p class="note">UC-06: an item the CPO couldn't find. BC already used existing items and bought one-time items as catalog items;
@@ -137,7 +158,7 @@
     <div class="toolbar"><button id="orderAll">Create purchase orders for all suggestions</button> <span id="poMsg"></span></div>
     <div id="suggestions"></div>
     <h2>Purchase orders</h2>
-    <p class="note">Click <b>Receive</b> when the goods arrive: the items go on stock (PO Receipt).</p>
+    <p class="note"><b>Vendor confirms</b> is a simulation: it stands in for the vendor's order confirmation (email or EDI), which sets the promised delivery date the CPO sees as <i>Expected</i>. Click <b>Receive</b> when the goods arrive: the items go on stock (PO Receipt).</p>
     <div id="orders"></div>
     </section>
 
@@ -535,7 +556,7 @@
         { key: 'job', label: 'Job', value: (p) => p.jobNo ?? '' },
         { key: 'promised', label: 'Promised', value: (p) => p.promisedDate ?? '', text: (p) => p.promisedDate ?? (p.sentToVendor ? '' : 'Not sent (website)') },
         { key: 'received', label: 'Received', value: (p) => p.receivedAt ?? '', text: (p) => time(p.receivedAt) },
-        { key: 'action', label: '', value: () => '', sortable: false, cell: (p) => {
+        { key: 'action', label: 'Actions (vendor reply simulated)', value: () => '', sortable: false, cell: (p) => {
           if (p.status !== 'Open') return el('span');
           const span = el('span');
           // Order confirmation from the vendor: a promised receipt date (here: requested date, or a week from today).
@@ -759,6 +780,34 @@
         on = !on;
         try { localStorage.setItem('bc.guide', on ? '1' : '0'); } catch { /* storage blocked */ }
         apply(on);
+        backBar();
+      };
+
+      // After step 8 (Receive) and until step 9 is started: a bar that takes the presenter back to the EMR tab.
+      // The yellow line says what to press next and why (Procurement's steps 6b-8 of the walkthrough).
+      const NEXT = [
+        ['6b', '<b>6b</b> <i>Carry Out Action Message</i> (Purchasing tab, above the purchase requests): turns the CPO\'s requests into purchase orders to the vendors. If it says 0 to be ordered, send an order from the EMR first (steps 1-4).'],
+        ['7', '<b>7</b> <i>Vendor confirms</i> on your PO (Purchase orders, last column): simulates the vendor\'s order confirmation; its date shows in the EMR as <i>Expected</i>.'],
+        ['8', '<b>8</b> <i>Receive</i> on the same PO: the goods have arrived; they go on stock and the CPO sees <i>Received</i>.'],
+      ];
+      const backBar = () => {
+        const done = window.guideDone?.() ?? new Set();
+        $('backEmr').hidden = !(on && done.has('8') && !done.has('9a'));
+        const next = NEXT.find(([step]) => !done.has(step));
+        $('guideNext').innerHTML = next ? next[1]
+          : 'Procurement\'s part is done. <b>9</b> Back in the EMR: <i>Consume from stock</i> puts the received device on the patient\'s job.';
+      };
+      backBar();
+      document.addEventListener('guidedone', backBar);
+      addEventListener('storage', backBar);
+      $('backEmrBtn').onclick = () => {
+        // Opened from the EMR's "Procurement in BC" link (by script): closing this tab lands on the EMR tab.
+        if (window.opener && !window.opener.closed) {
+          try { window.opener.focus(); } catch { /* another origin */ }
+          window.close();
+        }
+        // Still here (this tab was opened by hand, so the browser won't let a script close it): open the EMR here.
+        setTimeout(() => { location.href = location.hostname === 'localhost' ? 'http://localhost:5174/' : '/'; }, 400);
       };
     }
 

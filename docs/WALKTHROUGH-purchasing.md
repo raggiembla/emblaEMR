@@ -12,6 +12,10 @@ Words used here:
 | **Job** | the prescription in Business Central (e.g. `J00025`): everything ordered and used for it is booked there. |
 | **Order** (in Purchasing) | ordering devices from a vendor for a job. |
 
+With **Demo on** (switch top left), the buttons to press glow and carry the step's number. When one step needs several
+clicks on the same page they are lettered in order: **4a**, then **4b**, then **4c**. A number you have used turns grey
+with a ✓, so the next orange one is always the next to press. **Reset demo** makes them all orange again.
+
 You use two browser tabs:
 
 | Tab | You are | Address |
@@ -41,7 +45,7 @@ You use two browser tabs:
 
 ## 2. Create a prescription (tab A)
 
-1. On the left, in the **Patient Prescriptions** box, click the dark button **New Prescription** (top right of the box).
+1. **(2a)** On the left, in the **Patient Prescriptions** box, click the dark button **New Prescription** (top right of the box).
 2. A form **New prescription** opens on the right. Fill in:
    - **Type**: `Prosthesis`
    - **Side**: `Left`
@@ -50,7 +54,7 @@ You use two browser tabs:
 3. The list below has two parts: **Billing codes (HCPCS)**, what the payer is billed for, and **Finished goods from stock**.
    In the search box above it type `L5981`, and set **Qty** `1` on the billing code **Energy-storing carbon foot**
    (HCPCS L5981). The foot itself is ordered in Purchasing (step 4); the code is what goes on the bill.
-4. Bottom right: click **Create prescription** (once).
+4. **(2b)** Bottom right: click **Create prescription** (once).
 
 **You should see:** a new page with the prescription's number at the top, e.g. **ORD-00006 · Prosthesis** with a pink
 *Referral* tag. Within a few seconds, on the **right side of that header**, this appears:
@@ -74,18 +78,18 @@ Tip: the square button left of the top search bar hides the EMR menu and gives t
 
 ## 4. Order the device (tab A, tab New order)
 
-1. Click the search box in **Add products** (*Item no., description, vendor item no. or HCPCS*). Type exactly:
+1. **(4a)** Click the search box in **Add products** (*Item no., description, vendor item no. or HCPCS*). Type exactly:
    `balance foot s c1 s22`
 2. **You should see** at the top **BALANCE FOOT S C1 S22 L / LBR / R / RBR** (best matches first; the words can be in
    any order and may be cut short, e.g. `foot balance s22` or `bala foot`), vendor
    **Ossur Americas Inc**, unit cost **$551.00**, each with a yellow **Profisee** tag (= from Profisee, not yet in BC).
-3. On the row **BSP0122L** (BALANCE FOOT S C1 S22 L), click the blue **🛒 Add** button at the far right.
+3. **(4b)** On the row **BSP0122L** (BALANCE FOOT S C1 S22 L), click the blue **🛒 Add** button at the far right.
 4. **You should see** the item in the **Basket** on the right, qty 1, total cost **$551.00**.
 5. In **Delivery** (right, under the basket):
    - **Delivery**: `To clinician`
    - **Requested delivery date**: a date one week from today
    - leave **Acute** and **Already ordered on the vendor's website** unticked
-6. Click the blue **Send order** at the bottom of **Delivery**.
+6. **(4c)** Click the blue **Send order** at the bottom of **Delivery**.
 
 **You should see:** a green bar at the top: **PR-000__ sent: 1 To Be Ordered. See it in Order history →**. The basket
 is empty again; you stay on New order in case you want to order more for this job.
@@ -104,19 +108,19 @@ BC has now created the item with the clinic's item no. **3100000097**.
 
 ## 6. Procurement orders it from the vendor (tab B)
 
-1. Go to **tab B**: a separate browser tab, not inside the EMR. Open it with the small link **Procurement in BC ↗** at the
+1. **(6a)** Go to **tab B**: a separate browser tab, not inside the EMR. Open it with the small link **Procurement in BC ↗** at the
    top right of the purchasing page (or type http://localhost:4100/#purchasing). It has a dark green header
    *Business Central (simulated)* and the tabs *Jobs · Customers · Items · **Purchasing** · Integration · API Log*.
    If it was already open, reload it (F5).
 2. Section **Purchase requests from CPOs (BC page)**: your line, item 3100000097, status **To Be Ordered**.
-3. Just above that list: click the button **Requisition worksheet: Carry Out Action Message (1 to be ordered)**.
+3. **(6b)** Just above that list: click the button **Requisition worksheet: Carry Out Action Message (1 to be ordered)**.
 
 **You should see:** your line's status becomes **Ordered** with a PO no. (e.g. `PO-00012`). Further down, section
 **Purchase orders**, the same PO is listed with status **Open**.
 
 ## 7. The vendor confirms a delivery date (tab B)
 
-In **Purchase orders**, on your PO's row, click **Vendor confirms** (in the last column).
+**(7)** In **Purchase orders**, on your PO's row, click **Vendor confirms** (in the last column).
 
 **You should see:** a message "PO-000__: vendor promised <your requested date>". The **Vendor confirms** button is gone;
 **Receive** remains.
@@ -126,9 +130,11 @@ Check tab A → **Order history** (it refreshes by itself every few seconds, or 
 
 ## 8. The goods arrive (tab B)
 
-In **Purchase orders**, on your PO's row, click **Receive**.
+**(8)** In **Purchase orders**, on your PO's row, click **Receive**.
 
-**You should see:** "PO-000__ received: 1 × 3100000097 on stock". The PO's status is **Received**.
+**You should see:** "PO-000__ received: 1 × 3100000097 on stock". The PO's status is **Received**. With Demo on, a green
+bar appears at the top: **✓ Procurement's part is done** and an orange **← Back to the EMR** button. It closes tab B
+and takes you back to tab A (if the browser won't close the tab, it opens the EMR in it instead).
 
 Check tab A:
 - **Order history**: status **Received** (green), **Delivered** = today. The **Received** box counts 1.
@@ -138,15 +144,15 @@ Check tab A:
 
 The device is now on the clinic's shelf (stock). Booking it to the patient's job is a separate step, as in a real clinic.
 
-1. Click the tab **Consume from stock**.
-2. In the box **Received for this job** you see the Balance Foot you received (its BC item no., e.g. 3100000097 for
+1. **(9a)** Click the tab **Consume from stock**.
+2. **(9b)** In the box **Received for this job** you see the Balance Foot you received (its BC item no., e.g. 3100000097 for
    the L, 3100000098 for the LBR). Click **+ Add** on its row.
    (In a clinic you would scan its barcode in the big **Scan barcode…** box; typing the item no. there works too.
    With **Demo on**, *Example barcodes* under the box "scan" a plain EAN-13, a GS1 label with a lot and one with a
    serial: the lot or serial comes from the label.)
 3. **You should see** a green message "<item no.> added." and on the right, under **Lines to post**, the Balance Foot,
    qty 1, "1 in stock".
-4. Click the blue **Post to job** (right, under the line).
+4. **(9c)** Click the blue **Post to job** (right, under the line).
 
 **You should see:** "1 line(s) posted to job J000__." The item is listed under **Items posted to this job**.
 In **Received devices** there is a second row for it, How: **Scanned to job**.
@@ -160,9 +166,9 @@ Click the tab **Job summary**.
 
 ## 11. The whole clinic (tab A)
 
-1. Left menu: **Purchasing** → **Clinic Order History BC**.
+1. **(11a)** Left menu: **Purchasing** → **Clinic Order History BC**.
 2. **You should see** "All orders in the clinic": your line, with the case no. next to the job.
-3. Click your line → in the panel on the right, click **Open in the patient's purchasing →**.
+3. **(11b)** Click your line → **(11c)** in the panel on the right, click **Open in the patient's purchasing →**.
    You land on Lucie Davis → Purchasing, on that line.
 4. Left menu: **Purchasing** → **New Order BC** lists open prescriptions; **🛒 Order devices** on a row is the same as step 3.
 

@@ -4,6 +4,7 @@ import { getJson, postJson } from './api';
 import { useSession } from './session';
 import { useGuide, useSidebar } from './sidebar';
 import DemoSteps from './DemoSteps';
+import { newDemoRun } from './guideDone';
 import type { PatientSummary } from './types';
 
 // Nymbl mock-up: the search bar across the top of every page. Finds a patient of the signed-in clinic by name,
@@ -28,6 +29,7 @@ export default function TopBar() {
       const r = await postJson<{ prescriptions: string[]; bc: { jobs: string[]; purchaseOrders: string[] } }>('/demo/reset', {});
       alert(`Demo reset. Removed ${r.prescriptions.length} prescription(s), ${r.bc.jobs.length} BC job(s), `
         + `${r.bc.purchaseOrders.length} purchase order(s). Start again at step 1.`);
+      newDemoRun(); // every step number orange again
       navigate('/patients');
       window.location.reload();
     } catch (e) {

@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Consume from stock · Clinic Purchasing</title>
+  <script src="guide-done.js"></script>
   <!--
     UC-08 Scan items to a job (1.12.2026). Jakob's "Process flow for scanning of Items" as a BC page: CPO opens it with
     the job no. → scans a barcode → BC checks the item exists (error if not) → lot/serial window if the item is tracked →
@@ -94,7 +95,7 @@
             <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Cost</th><th></th></tr></thead>
             <tbody id="lines"></tbody>
           </table></div>
-          <div class="body"><button class="btn primary big" id="post" data-guide="9" style="width:100%" disabled>Post to job</button></div>
+          <div class="body"><button class="btn primary big" id="post" data-guide="9c" style="width:100%" disabled>Post to job</button></div>
         </div>
       </aside>
     </div>
@@ -138,7 +139,7 @@
       $('received').replaceChildren(...rows.map((l) => {
         const tr = document.createElement('tr');
         const add = el('button', '+ Add', 'act add-cart');
-        add.dataset.guide = '9';
+        add.dataset.guide = '9b';
         add.title = 'Add to the lines to post';
         add.onclick = () => scan(l.itemNo);
         const a = el('td', '', 'num'); a.append(add);

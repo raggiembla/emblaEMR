@@ -73,9 +73,13 @@ function resolveStockExceptions(itemNo, location) {
 }
 
 /** Next number in a series, e.g. C00001, J00001, SI-00001 (BC "No. Series"). */
+/** The next number in a series: highest existing + 1. (Not COUNT + 1: after Reset demo deletes rows in the middle,
+ *  e.g. PO-00007 gone but PO-00008 kept, a count gives a number that is taken.) */
 function nextNo(table, prefix) {
-  const n = db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n + 1;
-  return `${prefix}${String(n).padStart(5, '0')}`;
+  const { n } = db.prepare(
+    `SELECT COALESCE(MAX(CAST(SUBSTR(no, ?) AS INTEGER)), 0) AS n FROM ${table} WHERE no LIKE ? || '%'`,
+  ).get(prefix.length + 1, prefix);
+  return `${prefix}${String(n + 1).padStart(5, '0')}`;
 }
 
 function getJob(no) {

@@ -177,6 +177,9 @@ tr.rx-group td { background: #eef3f9; padding-top: 0.45rem; padding-bottom: 0.45
   font: 800 11px/16px "Segoe UI", system-ui, sans-serif; text-align: center; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); }
 .guide-on .sidebar [data-guide]::after { top: 50%; left: auto; right: 6px; transform: translateY(-50%); }
 .guide-on .topsearch[data-guide]::after { top: -4px; }
+/* Done (guideDone.ts): the step's button was used. Grey ✓ badge, no ring, no glow. */
+.guide-on .guide-done[data-guide] { outline: none; animation: none; }
+.guide-on .guide-done[data-guide]::after { content: '✓ ' attr(data-guide); background: #d5dae0; color: #56606b; box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { .guide-on [data-guide] { animation: none; } }
 .pick-bar { display: flex; gap: 0.8rem; align-items: center; margin: 0.6rem 0 0.8rem; flex-wrap: wrap; }
 .pick-bar input { flex: 1 1 320px; max-width: 520px; padding: 0.45rem 0.6rem; }

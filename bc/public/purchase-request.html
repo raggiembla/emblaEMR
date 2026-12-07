@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>New order · Clinic Purchasing</title>
+  <script src="guide-done.js"></script>
   <!--
     UC-07 Purchase request in BC (1.12.2026). Jakob's Purchase Module screen ("Add products" / "Send Order") as a BC page:
     search BC items and catalog (nonstock) items, incl. real Profisee items when synced, a basket with delivery fields,
@@ -24,7 +25,7 @@
             <span class="faint small">BC items and the catalog (Profisee's vendor price lists). A catalog item is created in BC when you send.</span>
           </div>
           <div class="filters">
-            <div class="search" data-guide="4"><input id="q" type="search" placeholder="Item no., description, vendor item no. or HCPCS" autofocus></div>
+            <div class="search" data-guide="4a"><input id="q" type="search" placeholder="Item no., description, vendor item no. or HCPCS" autofocus></div>
             <select class="f" id="vendor"><option value="">All vendors</option></select>
             <button class="btn ghost" id="reload">↻ Refresh</button>
             <span class="count" id="found"></span>
@@ -102,7 +103,7 @@
             <label>Requested delivery date<input id="requestedDate" type="date"></label>
             <label class="check"><input id="acute" type="checkbox"><div>Acute<span>Order now, skip the requisition worksheet</span></div></label>
             <label class="check"><input id="website" type="checkbox"><div>Already ordered on the vendor's website<span>Only if you really ordered it yourself: BC makes the PO at once, skips Procurement, and does not send it</span></div></label>
-            <button class="btn primary big" id="send" data-guide="4" disabled>Send order</button>
+            <button class="btn primary big" id="send" data-guide="4c" disabled>Send order</button>
           </div>
         </div>
       </aside>
@@ -173,7 +174,7 @@
         const add = el('button', '', 'act add-cart');
         add.title = 'Add to basket';
         // Guide: the walkthrough orders BSP0122L (Balance Foot S C1 S22 L).
-        if (x.vendorItemNo === 'BSP0122L') add.dataset.guide = '4';
+        if (x.vendorItemNo === 'BSP0122L') add.dataset.guide = '4b';
         add.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h2l2.4 11h11.2L21 8H6.2"/><circle cx="9" cy="19.5" r="1.2"/><circle cx="18" cy="19.5" r="1.2"/></svg><span>Add</span>';
         add.onclick = () => {
           const key = x.no ?? x.entryNo;
@@ -265,8 +266,8 @@
       const counts = r.lines.reduce((m, l) => ({ ...m, [l.status]: (m[l.status] ?? 0) + 1 }), {});
       say(`${r.requestNo} sent: ${Object.entries(counts).map(([s, n]) => `${n} ${s}`).join(', ')}. `, true);
       // Stay here (the CPO may order more for this job), but offer the way on.
+      // No demo number here: step 5 is the Order history tab (one number per step on a page).
       const see = el('a', 'See it in Order history →', 'msg-link');
-      see.dataset.guide = '5';
       see.href = link('purchasing.html#history');
       $('msg').append(see);
       basket.clear(); renderBasket();
