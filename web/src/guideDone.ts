@@ -9,7 +9,22 @@ const DONE = 'emblaemr.guideDone';
 const RUN = 'emblaemr.demoRun';
 export const GUIDE_EVENT = 'emblaemr:guidedone';
 
-export const readDone = (): Set<string> => { try { return new Set(JSON.parse(localStorage.getItem(DONE) ?? '[]')); } catch { return new Set(); } };
+const readStored = (): Set<string> => { try { return new Set(JSON.parse(localStorage.getItem(DONE) ?? '[]')); } catch { return new Set(); } };
+
+/** Within one step, a later letter done means the earlier ones are behind you too (4c done → 4a, 4b done), e.g. when
+ *  another item than BSP0122L was added to the basket. Same rule in bc/public/guide-done.js. */
+export function withEarlierLetters(done: Set<string>): Set<string> {
+  const out = new Set(done);
+  for (const s of done) {
+    const m = /^(\d+)([a-z])$/.exec(s);
+    if (!m) continue;
+    for (let c = 'a'.charCodeAt(0); c < m[2].charCodeAt(0); c++) out.add(m[1] + String.fromCharCode(c));
+  }
+  return out;
+}
+
+/** The steps that count as done (stored, plus earlier letters of a step). */
+export const readDone = (): Set<string> => withEarlierLetters(readStored());
 const write = (s: Set<string>) => {
   try { localStorage.setItem(DONE, JSON.stringify([...s])); } catch { /* private mode */ }
   window.dispatchEvent(new Event(GUIDE_EVENT));

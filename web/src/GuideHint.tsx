@@ -10,7 +10,7 @@ const STEPS: [step: string, what: string, why: string][] = [
   ['2b', 'Create prescription (bottom right, after type, side, diagnosis and the L5981 code)', 'saves it; BC opens a job for it'],
   ['3', '🛒 Order devices on the new prescription (🛒 Order on the patient screen)','opens Business Central\'s New order for its job, inside the EMR'],
   ['4a', 'Search balance foot s c1 s22 in Add products', 'searches BC items and the Profisee catalog'],
-  ['4b', 'Add on BSP0122L', 'puts the foot in the basket; nothing is ordered yet'],
+  ['4b', 'Add on BSP0122L (or another item you want)', 'puts it in the basket; nothing is ordered yet'],
   ['4c', 'Send order (after Delivery and date)', 'sends the purchase request to BC; it waits for Procurement'],
   ['5', 'the Order history tab', 'the line\'s status, as the CPO follows it'],
   ['6a', 'Procurement in BC ↗ (top right)', 'opens BC\'s back office in a new tab: you play Procurement'],

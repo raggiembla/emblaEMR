@@ -5,7 +5,17 @@
 (() => {
   const DONE = 'bc.guideDone';
   const RUN = 'bc.demoRun';
-  const read = () => { try { return new Set(JSON.parse(localStorage.getItem(DONE) ?? '[]')); } catch { return new Set(); } };
+  // Within one step, a later letter done means the earlier ones are behind you too (4c done → 4a, 4b done).
+  // Same rule as withEarlierLetters in web/src/guideDone.ts.
+  const read = () => {
+    let s;
+    try { s = new Set(JSON.parse(localStorage.getItem(DONE) ?? '[]')); } catch { s = new Set(); }
+    for (const step of [...s]) {
+      const m = /^(\d+)([a-z])$/.exec(step);
+      if (m) for (let c = 97; c < m[2].charCodeAt(0); c++) s.add(m[1] + String.fromCharCode(c));
+    }
+    return s;
+  };
   const write = (s) => { try { localStorage.setItem(DONE, JSON.stringify([...s])); } catch { /* storage blocked */ } };
 
   const run = new URLSearchParams(location.search).get('run');
