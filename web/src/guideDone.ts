@@ -1,12 +1,19 @@
 // Demo mode: a step number turns grey (✓) once its button has been used, so the next glowing number is the one to press.
 // Remembered per browser (localStorage emblaemr.guideDone). "Reset demo" starts a new run: the list is cleared, and the
 // new run id goes to the embedded BC pages (?run=), which then clear theirs (bc/public/guide-done.js).
+// The BC pages report their steps (4a-11c, also those done in the back office tab) to the EMR by postMessage, so the
+// EMR's yellow "next" line (GuideHint.tsx) knows the whole walkthrough.
+import { BC_URL } from './bc';
 
 const DONE = 'emblaemr.guideDone';
 const RUN = 'emblaemr.demoRun';
+export const GUIDE_EVENT = 'emblaemr:guidedone';
 
-const read = (): Set<string> => { try { return new Set(JSON.parse(localStorage.getItem(DONE) ?? '[]')); } catch { return new Set(); } };
-const write = (s: Set<string>) => { try { localStorage.setItem(DONE, JSON.stringify([...s])); } catch { /* private mode */ } };
+export const readDone = (): Set<string> => { try { return new Set(JSON.parse(localStorage.getItem(DONE) ?? '[]')); } catch { return new Set(); } };
+const write = (s: Set<string>) => {
+  try { localStorage.setItem(DONE, JSON.stringify([...s])); } catch { /* private mode */ }
+  window.dispatchEvent(new Event(GUIDE_EVENT));
+};
 
 /** The current demo run id, for the BC pages' ?run=. */
 export function demoRun(): string {
@@ -19,20 +26,32 @@ export function demoRun(): string {
 
 /** A new demo: every number orange again, here and (on their next load) in the BC pages. */
 export function newDemoRun() {
-  try { localStorage.setItem(RUN, Date.now().toString(36)); localStorage.removeItem(DONE); } catch { /* private mode */ }
+  try { localStorage.setItem(RUN, Date.now().toString(36)); } catch { /* private mode */ }
+  write(new Set());
 }
 
-/** Watches clicks on marked buttons while Demo is on. Returns the cleanup. */
+/** Watches clicks on marked buttons while Demo is on, and steps reported by the BC pages. Returns the cleanup. */
 export function watchGuideDone(): () => void {
-  let done = read();
   const apply = () => {
+    const done = readDone();
     for (const e of document.querySelectorAll<HTMLElement>('[data-guide]')) e.classList.toggle('guide-done', done.has(e.dataset.guide ?? ''));
   };
   const mark = (ev: Event) => {
     const e = (ev.target as Element | null)?.closest?.<HTMLElement>('[data-guide]');
+    // data-guide-nodone: shows the step but doesn't finish it (a menu group's head, a button pressed several times).
+    if (e?.hasAttribute('data-guide-nodone')) return;
     const step = e?.dataset.guide;
+    const done = readDone();
     if (!step || done.has(step)) return;
-    done = read(); done.add(step); write(done); apply();
+    done.add(step); write(done); apply();
+  };
+  const bcOrigin = new URL(BC_URL, location.href).origin;
+  const onMessage = (e: MessageEvent) => {
+    if (e.origin !== bcOrigin || e.data?.type !== 'emblaemr:guide-done' || !Array.isArray(e.data.steps)) return;
+    const done = readDone();
+    const before = done.size;
+    for (const s of e.data.steps) if (typeof s === 'string' && s.length <= 4) done.add(s);
+    if (done.size !== before) { write(done); apply(); }
   };
   let queued = false;
   // React draws and redraws marked buttons: mark them as they appear.
@@ -40,10 +59,12 @@ export function watchGuideDone(): () => void {
   obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-guide'] });
   document.addEventListener('click', mark, true);
   document.addEventListener('input', mark, true);
+  window.addEventListener('message', onMessage);
   apply();
   return () => {
     obs.disconnect();
     document.removeEventListener('click', mark, true);
     document.removeEventListener('input', mark, true);
+    window.removeEventListener('message', onMessage);
   };
 }

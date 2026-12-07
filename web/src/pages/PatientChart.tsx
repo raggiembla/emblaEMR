@@ -141,7 +141,8 @@ export default function PatientChart() {
                   {rx.deliveryAt && !rx.deliveredAt && <div className="pc-projected">Projected Delivery: {rx.deliveryAt.slice(0, 10)}</div>}
                   {rx.bc.jobNo && (
                     <div className="pc-order-bc">
-                      <PurchasingActions patientId={p.id} jobNo={rx.bc.jobNo} open={!rx.deliveredAt} size="small" hcpcs={rx.hcpcs} />
+                      <PurchasingActions patientId={p.id} jobNo={rx.bc.jobNo} open={!rx.deliveredAt} size="small" hcpcs={rx.hcpcs}
+                        guide={rx.id === o.prescriptions?.find((r) => r.bc.jobNo && !r.deliveredAt)?.id} />
                       <BcPurchaseStatuses jobNo={rx.bc.jobNo} compact />
                       <BcJobItems jobNo={rx.bc.jobNo} />
                     </div>

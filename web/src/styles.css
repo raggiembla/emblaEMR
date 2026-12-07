@@ -177,6 +177,10 @@ tr.rx-group td { background: #eef3f9; padding-top: 0.45rem; padding-bottom: 0.45
   font: 800 11px/16px "Segoe UI", system-ui, sans-serif; text-align: center; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); }
 .guide-on .sidebar [data-guide]::after { top: 50%; left: auto; right: 6px; transform: translateY(-50%); }
 .guide-on .topsearch[data-guide]::after { top: -4px; }
+/* Demo on: the yellow "next step" line under the top bar (GuideHint.tsx). */
+.guide-hint { background: #fff4d6; color: #5c3d00; padding: 6px 16px; font-size: 13px; border-bottom: 1px solid #f3dfa6; }
+.guide-hint .gh-step { background: #f59e0b; color: #1b1300; border-radius: 9px; padding: 0 7px; font-weight: 800; }
+.guide-hint .gh-small { color: #8a6a1f; margin-left: 10px; font-size: 12px; }
 /* Done (guideDone.ts): the step's button was used. Grey ✓ badge, no ring, no glow. */
 .guide-on .guide-done[data-guide] { outline: none; animation: none; }
 .guide-on .guide-done[data-guide]::after { content: '✓ ' attr(data-guide); background: #d5dae0; color: #56606b; box-shadow: none; }

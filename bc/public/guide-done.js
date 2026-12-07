@@ -25,7 +25,14 @@
     if (!e || done.has(e.dataset.guide)) return;
     done = read(); done.add(e.dataset.guide); write(done); apply();
     document.dispatchEvent(new CustomEvent('guidedone', { detail: [...done] }));
+    report();
   };
+  // Inside the EMR: tell it which steps are done (its yellow "next" line covers the whole walkthrough), including
+  // those done in the back office tab, which shares this storage.
+  const report = () => {
+    if (window.parent !== window) window.parent.postMessage({ type: 'emblaemr:guide-done', steps: [...read()] }, '*');
+  };
+  document.addEventListener('DOMContentLoaded', report);
   // For pages that react to progress (the back office's "Back to the EMR" bar).
   window.guideDone = () => read();
   document.addEventListener('click', mark, true);
@@ -35,6 +42,6 @@
   new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; apply(); }); } })
     .observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-guide'] });
   // Another tab of the same BC (e.g. the back office) marked a step.
-  addEventListener('storage', (e) => { if (e.key === DONE || e.key === null) { done = read(); apply(); } });
+  addEventListener('storage', (e) => { if (e.key === DONE || e.key === null) { done = read(); apply(); report(); } });
   document.addEventListener('DOMContentLoaded', apply);
 })();

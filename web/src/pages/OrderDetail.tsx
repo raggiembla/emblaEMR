@@ -113,7 +113,9 @@ export default function OrderDetail() {
         <div className="actions">
           <input placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
           {next && (
-            <button className="primary" disabled={busy} onClick={() => move(next)}>
+            // Demo step 12a: pressed once per status; it counts as done only on the last one (Move to Delivered).
+            <button className="primary" disabled={busy} onClick={() => move(next)}
+              data-guide="12a" data-guide-nodone={next === 'delivered' ? undefined : ''}>
               Move to {STATUS_LABEL[next]}
             </button>
           )}
@@ -251,7 +253,7 @@ function DeliveryPanel({ order, busy, onCancel, onDeliver }: {
         </div>
         <div className="actions">
           <button type="button" onClick={onCancel} disabled={busy}>Back</button>
-          <button className="primary" disabled={busy || !complete}>Confirm delivery</button>
+          <button className="primary" disabled={busy || !complete} data-guide="12b">Confirm delivery</button>
         </div>
       </form>
     </Card>
@@ -301,7 +303,7 @@ function BusinessCentral({ order, canRetry, onRetry }: { order: Order; canRetry:
           <div>
             <h4>The job in BC {job.data && <span className="pill">{job.data.status}</span>}</h4>
             {job.data?.status === 'Open' && (
-              <PurchasingActions patientId={order.patientId} jobNo={jobNo} size="small" />
+              <PurchasingActions patientId={order.patientId} jobNo={jobNo} size="small" guide={false} />
             )}
             <Status {...job} />
             {job.data && (

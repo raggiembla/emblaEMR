@@ -6,6 +6,7 @@ import PrescriptionSummary from './pages/PrescriptionSummary';
 import LmnDashboard from './pages/LmnDashboard';
 import Appointments from './pages/Appointments';
 import TopBar from './TopBar';
+import GuideHint from './GuideHint';
 import LiveChange from './LiveChange';
 import Claims from './pages/Claims';
 import NewPurchaseOrder from './pages/purchasing/NewPurchaseOrder';
@@ -88,7 +89,7 @@ function Shell() {
             </NavGroup>
           )}
           {can('orders.read') && (
-            <NavGroup icon={ICON.purchasing} label="Purchasing" paths={['/purchasing']}>
+            <NavGroup icon={ICON.purchasing} label="Purchasing" paths={['/purchasing']} guide="11a">
               {/* Business Central's Clinic Purchasing (the BC option). */}
               <NavLink to="/purchasing/clinic" data-guide="11a" title="Every purchase line in the clinic, from Business Central">Clinic Order History <sup className="nav-bc">BC</sup></NavLink>
               {can('orders.write') && <NavLink to="/purchasing/order" title="Pick a prescription, then order in Business Central">New Order <sup className="nav-bc">BC</sup></NavLink>}
@@ -165,6 +166,7 @@ function Shell() {
       </aside>
       <main className="main">
         <TopBar />
+        {guide && <GuideHint />}
         {/* The page scrolls sideways inside here when it is wider than the window; the top bar never moves. */}
         <div className="page">
         <Routes>
@@ -223,8 +225,10 @@ const ICON = {
 };
 
 /** A menu group like Nymbl's: label, icon and chevron; opens by itself when one of its pages is shown. */
-function NavGroup({ icon, label, paths, defaultOpen = false, children }: {
+function NavGroup({ icon, label, paths, defaultOpen = false, guide, children }: {
   icon: ReactNode; label: string; paths: string[]; defaultOpen?: boolean; children: ReactNode;
+  /** Demo step of a link inside: shown on the closed group's head, so the step is visible before opening it. */
+  guide?: string;
 }) {
   const { pathname } = useLocation();
   const here = paths.some((p) => (p === '/' ? pathname === '/' : pathname.startsWith(p)));
@@ -234,7 +238,8 @@ function NavGroup({ icon, label, paths, defaultOpen = false, children }: {
   const click = () => { if (collapsed) { setCollapsed(false); setOpen(true); } else setOpen(!open); };
   return (
     <div className={`nav-group${open ? ' open' : ''}${here ? ' here' : ''}`}>
-      <button className="nav-group-head" onClick={click} aria-expanded={open} title={collapsed ? label : undefined}>
+      <button className="nav-group-head" onClick={click} aria-expanded={open} title={collapsed ? label : undefined}
+        {...(guide && (!open || collapsed) ? { 'data-guide': guide, 'data-guide-nodone': '' } : {})}>
         <span>{label}</span>
         <span className="nav-chevron">{open ? '▾' : '▸'}</span>
         <span className="nav-icon">{icon}</span>

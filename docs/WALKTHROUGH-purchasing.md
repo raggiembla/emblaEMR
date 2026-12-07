@@ -166,7 +166,7 @@ Click the tab **Job summary**.
 
 ## 11. The whole clinic (tab A)
 
-1. **(11a)** Left menu: **Purchasing** → **Clinic Order History BC**.
+1. **(11a)** Left menu: **Purchasing** (the number shows on the group until you open it) → **Clinic Order History BC**.
 2. **You should see** "All orders in the clinic": your line, with the case no. next to the job.
 3. **(11b)** Click your line → **(11c)** in the panel on the right, click **Open in the patient's purchasing →**.
    You land on Lucie Davis → Purchasing, on that line.
@@ -192,8 +192,9 @@ a **One-time purchase** up to $500 is bought as a catalog item without new maste
 ## 12. Optional: deliver the prescription
 
 1. Open the prescription (tab A: Lucie Davis → left, click its name, or **Work in Progress** → the ORD no.).
-2. Click **Move to Evaluation**, **Move to Measurement**, … until **Move to Delivered**. Delivery asks for a serial
-   no. for serial-tracked items (type e.g. `KN-2026-001`) → **Confirm delivery**.
+2. **(12a)** Click **Move to Evaluation**, **Move to Measurement**, … until **Move to Delivered** (the same button each
+   time; its number turns grey after Move to Delivered). Delivery asks for a serial no. for serial-tracked items
+   (type e.g. `KN-2026-001`) → **(12b)** **Confirm delivery**.
 3. BC books the usage and, about 15 seconds later, invoices the payer and the patient (see DEMO.md act 1).
 
 ---

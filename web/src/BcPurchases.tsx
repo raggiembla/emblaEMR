@@ -32,15 +32,17 @@ export const purchasingLink = (patientId: string, jobNo: string, page: Purchasin
 
 /** The purchasing actions for one prescription (its BC job), where the CPO works: the order page and the patient screen.
  *  Replaces the three "↗" buttons that opened BC in a new window. Open job: order, consume, history; closed: history. */
-export function PurchasingActions({ patientId, jobNo, open = true, size = 'normal', hcpcs }:
-  { patientId: string; jobNo: string; open?: boolean; size?: 'normal' | 'small'; hcpcs?: string[] }) {
+export function PurchasingActions({ patientId, jobNo, open = true, size = 'normal', hcpcs, guide = true }:
+  { patientId: string; jobNo: string; open?: boolean; size?: 'normal' | 'small'; hcpcs?: string[];
+    /** Demo step 3 on this Order button. Only one per page, so a page with several gives false to the others. */
+    guide?: boolean }) {
   const { can } = useSession();
   if (!can('orders.read')) return null;
   const write = open && can('orders.write');
   const small = size === 'small';
   return (
     <div className={`pa ${small ? 'pa-small' : ''}`}>
-      {write && <Link className="pa-btn primary" to={purchasingLink(patientId, jobNo, 'order', hcpcs)} data-guide="3" title={`Order devices and components for BC job ${jobNo}`}>🛒 {small ? 'Order' : 'Order devices'}</Link>}
+      {write && <Link className="pa-btn primary" to={purchasingLink(patientId, jobNo, 'order', hcpcs)} data-guide={guide ? '3' : undefined} title={`Order devices and components for BC job ${jobNo}`}>🛒 {small ? 'Order' : 'Order devices'}</Link>}
       {write && <Link className="pa-btn" to={purchasingLink(patientId, jobNo, 'consume')} title="Take items from the clinic's shelf: scan them to the job">▥ {small ? 'From stock' : 'Consume from stock'}</Link>}
       <Link className="pa-btn" to={purchasingLink(patientId, jobNo, 'history')} title="Order history, job summary and received devices">☰ {small ? 'Orders' : 'Orders & devices'}</Link>
     </div>
