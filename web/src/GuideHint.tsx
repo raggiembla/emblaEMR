@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 import { GUIDE_EVENT, readDone } from './guideDone';
+import { useSession } from './session';
+
+const DEMO_CLINIC = 'us-boston';
 
 // Demo on: a yellow line under the top bar that says what to press next and what it does (short), following
 // docs/WALKTHROUGH-purchasing.md. "Done" comes from the grey ✓ steps (guideDone.ts), the BC pages' steps included.
@@ -29,6 +32,7 @@ const STEPS: [step: string, what: string, why: string][] = [
 ];
 
 export default function GuideHint() {
+  const { session } = useSession();
   const [done, setDone] = useState(readDone);
   useEffect(() => {
     const update = () => setDone(readDone());
@@ -37,6 +41,15 @@ export default function GuideHint() {
     return () => { window.removeEventListener(GUIDE_EVENT, update); window.removeEventListener('storage', update); };
   }, []);
   const next = STEPS.find(([s]) => !done.has(s));
+  // The walkthrough's patient (Lucie Davis) and purchasing are in Boston; other clinics see other patients.
+  if (session.tenant.id !== DEMO_CLINIC) {
+    return (
+      <div className="guide-hint" role="status">
+        <b>Demo · first:</b> switch to <b>Embla Clinic Boston</b> (clinic menu, bottom left).{' '}
+        <i>You are in {session.tenant.name}: each clinic sees only its own patients, and the walkthrough runs in Boston.</i>
+      </div>
+    );
+  }
   return (
     <div className="guide-hint" role="status">
       <b>Demo · next:</b>{' '}

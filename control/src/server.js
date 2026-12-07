@@ -104,7 +104,10 @@ const membershipsOf = (userId) =>
 /** A token is for one user working in one tenant. Switching tenant means a new token. */
 function session(user, tenantId) {
   const memberships = membershipsOf(user.id);
-  const m = memberships.find((x) => x.tenantId === tenantId) ?? memberships[0];
+  // No clinic asked for: start where the user treats patients (a CPO clinic) rather than the alphabetically first
+  // one. For the demo user regional@ that is Embla Clinic Boston, where the purchasing walkthrough runs, not Sydney.
+  const m = memberships.find((x) => x.tenantId === tenantId)
+    ?? memberships.find((x) => x.roles.includes('cpo')) ?? memberships[0];
   if (!m) throw Object.assign(new Error('This user has no clinic'), { status: 403 });
   const token = sign(
     { sub: user.id, email: user.email, name: user.name, tid: m.tenantId, tname: m.tenantName, region: m.region, roles: m.roles },
