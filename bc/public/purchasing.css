@@ -61,8 +61,9 @@ body.embed .brand { display: none; }
 .guide-on .tab[data-guide] { outline-offset: -2px; padding-left: 48px; }
 .guide-on .tab[data-guide]::before { top: 50%; left: 10px; transform: translateY(-58%); }
 /* A marked table cell (clinic view, step 11): badge inside the cell, the list's scroll area would cut it off outside. */
-.guide-on td[data-guide] { outline-offset: -2px; padding-left: 40px; }
-.guide-on td[data-guide]::after { top: 50%; left: 8px; transform: translateY(-50%); }
+/* :not(.tab) matches the general badge rule's specificity, or that rule wins and the badge sits outside the cell. */
+.guide-on td[data-guide] { outline-offset: -2px; padding-left: 52px; }
+.guide-on td[data-guide]:not(.tab)::after { top: 50%; left: 10px; transform: translateY(-50%); }
 /* New order: a catalog row has no BC stock yet. */
 .not-in-bc { color: #8a6a1f; font-size: 12px; white-space: nowrap; cursor: help; }
 /* Done (guide-done.js): the step's button was used. Grey ✓ badge, no ring, no glow. */

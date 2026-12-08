@@ -4,7 +4,7 @@ import { useApi } from './api';
 import { bcPage, resourceNo } from './bc';
 import { useSession } from './session';
 import { useGuide } from './sidebar';
-import { demoRun } from './guideDone';
+import { demoRun, useDoneSteps } from './guideDone';
 
 // UC-07 Purchase request in BC (1.12.2026). What the EMR keeps of purchasing in the Business Central option: a button
 // that opens BC's Purchase Request page for the job, and the statuses read back through GetPurchaseStatuses.
@@ -62,17 +62,19 @@ export function PurchasingActions({ patientId, jobNo, open = true, size = 'norma
 // patient's BC jobs. The pages stay BC's (the selling point: no Purchase Module web app); the CPO just never leaves
 // the patient. embed=1 hides BC's brand line so the frame fits under the EMR's own header. ?job= and ?page= in the
 // EMR's URL pick the job and page, so buttons elsewhere in the EMR can land here.
-export interface PurchasingJob { jobNo: string; label: string; delivered: boolean; hcpcs?: string[] }
+export interface PurchasingJob { jobNo: string; label: string; delivered: boolean; hcpcs?: string[]; orderId?: string; orderNo?: string }
 
 export function PurchasingFrame({ jobs }: { jobs: PurchasingJob[] }) {
   const { session } = useSession();
   const { guide } = useGuide();
   const [params, setParams] = useSearchParams();
+  const done = useDoneSteps(); // the "Open prescription" link is step 12a only once step 11 is done
   const first = jobs.find((j) => !j.delivered) ?? jobs[0];
   if (!jobs.length) return <p className="muted">No prescription of this patient has a Business Central job yet, so there is nothing to purchase against.</p>;
   const wanted = params.get('job');
   const job = jobs.some((j) => j.jobNo === wanted) ? wanted! : first.jobNo;
-  const delivered = jobs.find((j) => j.jobNo === job)?.delivered;
+  const current = jobs.find((j) => j.jobNo === job);
+  const delivered = current?.delivered;
   const p = params.get('page');
   const page: PurchasingPage = p && p in PURCHASING_PAGES ? (p as PurchasingPage) : delivered ? 'history' : 'order';
   const set = (k: string, v: string) => { const n = new URLSearchParams(params); n.set(k, v); setParams(n, { replace: true }); };
@@ -94,6 +96,13 @@ export function PurchasingFrame({ jobs }: { jobs: PurchasingJob[] }) {
         <select value={page} onChange={(e) => set('page', e.target.value)}>
           {Object.entries(PURCHASING_PAGES).map(([k, [, l]]) => <option key={k} value={k}>{l}</option>)}
         </select>
+        {current?.orderId && (
+          // Back to the prescription itself (its status steps). Demo 12a points here: the patient's left column, with
+          // the prescriptions, is hidden on this tab.
+          <Link className="small" to={`/orders/${current.orderId}`} data-guide={!delivered && done.has('11c') ? '12a' : undefined} data-guide-nodone="">
+            Open prescription {current.orderNo} →
+          </Link>
+        )}
         <a className="small" href={src.replace('embed=1', 'embed=0')} target="_blank" rel="noreferrer">Open in a new window ↗</a>
         <span className="pf-bc" title="These pages are Business Central's, not the EMR's">Business Central</span>
       </div>

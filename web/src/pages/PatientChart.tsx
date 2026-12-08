@@ -5,6 +5,7 @@ import { BC_URL } from '../bc';
 import { BcJobItems, BcPurchaseStatuses, PurchasingActions, PurchasingFrame, purchasingLink } from '../BcPurchases';
 import { Card, Status, Tags } from '../components';
 import { date, money } from '../format';
+import { useDoneSteps } from '../guideDone';
 import PatientOrders from './PatientOrders';
 import MedicalHistoryForm from './MedicalHistory';
 import { useSession } from '../session';
@@ -69,6 +70,7 @@ export default function PatientChart() {
   const { can } = useSession();
   const { data: p, error, loading } = useApi<Patient>(`/patients/${id}`);
   const ov = useApi<Overview>(id ? `/patients/${id}/overview` : null);
+  const done = useDoneSteps(); // demo: after step 11 the prescription's name is the way to 12a
   if (!p) return <Status error={error} loading={loading} />;
   const base = `/patients/${p.id}`;
   const o = ov.data;
@@ -125,7 +127,9 @@ export default function PatientChart() {
               {!o.prescriptions.length && <p className="muted">No prescriptions yet.</p>}
               {o.prescriptions.map((rx) => (
                 <div key={rx.id} className="pc-rx-item">
-                  <Link to={`/orders/${rx.id}`} className="pc-rx-name">
+                  <Link to={`/orders/${rx.id}`} className="pc-rx-name"
+                    {...(done.has('11c') && rx.id === o.prescriptions?.find((r) => r.bc.jobNo && !r.deliveredAt)?.id
+                      ? { 'data-guide': '12a', 'data-guide-nodone': '' } : {})}>
                     {rx.progress === 100 && '✔ '}{rx.name} (Rx {rx.orderNo}{rx.claim ? `, Claim #${rx.claim.id}` : ''})
                   </Link>
                   <div className={`pc-rx-status s-${rx.claim?.status ?? rx.status}`}>{rx.statusLabel}</div>
@@ -176,7 +180,8 @@ export default function PatientChart() {
               <Route path="purchase-orders" element={<PurchaseOrders ov={o} patientId={p.id} />} />
               <Route path="item-history" element={<ItemHistory ov={o} />} />
               <Route path="purchasing" element={o ? <PurchasingFrame jobs={(o.prescriptions ?? []).filter((rx) => rx.bc.jobNo)
-                .map((rx) => ({ jobNo: rx.bc.jobNo as string, label: `${rx.name} (Rx ${rx.orderNo})`, delivered: !!rx.deliveredAt, hcpcs: rx.hcpcs }))} /> : <Status error={ov.error} loading={ov.loading} />} />
+                .map((rx) => ({ jobNo: rx.bc.jobNo as string, label: `${rx.name} (Rx ${rx.orderNo})`, delivered: !!rx.deliveredAt, hcpcs: rx.hcpcs,
+                  orderId: rx.id, orderNo: rx.orderNo }))} /> : <Status error={ov.error} loading={ov.loading} />} />
             </Routes>
           </div>
         </div>
