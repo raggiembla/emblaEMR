@@ -70,7 +70,15 @@ export function watchGuideDone(): () => void {
     if (e?.hasAttribute('data-guide-nodone')) return;
     const step = e?.dataset.guide;
     const done = readDone();
-    if (!step || done.has(step)) return;
+    if (!step) return;
+    // Create prescription (2b) starts a new walkthrough: the steps after it are orange again, here and (through a new
+    // run id on their next load) in the BC pages. Without this, a second demo without Reset demo skipped step 4 on.
+    if (step === '2b') {
+      try { localStorage.setItem(RUN, Date.now().toString(36)); } catch { /* private mode */ }
+      write(new Set(['1', '2a', '2b'])); apply();
+      return;
+    }
+    if (done.has(step)) return;
     done.add(step); write(done); apply();
   };
   const bcOrigin = new URL(BC_URL, location.href).origin;
