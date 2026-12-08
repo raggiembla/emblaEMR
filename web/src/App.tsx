@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { GuideContext, SidebarContext, useSidebar } from './sidebar';
-import { watchGuideDone } from './guideDone';
+import { useDoneSteps, watchGuideDone } from './guideDone';
 import { NavLink, Route, Routes, useLocation } from 'react-router';
 import PrescriptionSummary from './pages/PrescriptionSummary';
 import LmnDashboard from './pages/LmnDashboard';
@@ -234,12 +234,16 @@ function NavGroup({ icon, label, paths, defaultOpen = false, guide, children }: 
   const here = paths.some((p) => (p === '/' ? pathname === '/' : pathname.startsWith(p)));
   const [open, setOpen] = useState(defaultOpen || here);
   const { collapsed, setCollapsed } = useSidebar();
+  // The group head carries a demo step only when that step is next (e.g. 11a once 10 is done), so it doesn't glow
+  // from the start of the demo.
+  const done = useDoneSteps();
+  const stepReady = guide && done.has(String(Number.parseInt(guide, 10) - 1));
   // On the icon rail, an icon opens the sidebar on its group.
   const click = () => { if (collapsed) { setCollapsed(false); setOpen(true); } else setOpen(!open); };
   return (
     <div className={`nav-group${open ? ' open' : ''}${here ? ' here' : ''}`}>
       <button className="nav-group-head" onClick={click} aria-expanded={open} title={collapsed ? label : undefined}
-        {...(guide && (!open || collapsed) ? { 'data-guide': guide, 'data-guide-nodone': '' } : {})}>
+        {...(guide && stepReady && (!open || collapsed) ? { 'data-guide': guide, 'data-guide-nodone': '' } : {})}>
         <span>{label}</span>
         <span className="nav-chevron">{open ? '▾' : '▸'}</span>
         <span className="nav-icon">{icon}</span>

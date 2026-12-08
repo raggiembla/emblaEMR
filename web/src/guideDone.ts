@@ -3,6 +3,7 @@
 // new run id goes to the embedded BC pages (?run=), which then clear theirs (bc/public/guide-done.js).
 // The BC pages report their steps (4a-11c, also those done in the back office tab) to the EMR by postMessage, so the
 // EMR's yellow "next" line (GuideHint.tsx) knows the whole walkthrough.
+import { useEffect, useState } from 'react';
 import { BC_URL } from './bc';
 
 const DONE = 'emblaemr.guideDone';
@@ -29,6 +30,18 @@ const write = (s: Set<string>) => {
   try { localStorage.setItem(DONE, JSON.stringify([...s])); } catch { /* private mode */ }
   window.dispatchEvent(new Event(GUIDE_EVENT));
 };
+
+/** The done steps, kept up to date (for React components). */
+export function useDoneSteps(): Set<string> {
+  const [done, setDone] = useState(readDone);
+  useEffect(() => {
+    const update = () => setDone(readDone());
+    window.addEventListener(GUIDE_EVENT, update);
+    window.addEventListener('storage', update);
+    return () => { window.removeEventListener(GUIDE_EVENT, update); window.removeEventListener('storage', update); };
+  }, []);
+  return done;
+}
 
 /** The current demo run id, for the BC pages' ?run=. */
 export function demoRun(): string {

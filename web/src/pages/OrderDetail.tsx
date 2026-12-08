@@ -95,7 +95,7 @@ export default function OrderDetail() {
         {o.erp.jobNo && (
           <div className="pa-header">
             <span className="muted small">Purchasing · BC job <span className="mono">{o.erp.jobNo}</span></span>
-            <PurchasingActions patientId={o.patientId} jobNo={o.erp.jobNo} open={!closed}
+            <PurchasingActions patientId={o.patientId} jobNo={o.erp.jobNo} open={!closed} status={o.status}
               hcpcs={[...new Set(o.items.map((i) => i.hcpcs).filter((h): h is string => !!h))]} />
           </div>
         )}
@@ -113,9 +113,11 @@ export default function OrderDetail() {
         <div className="actions">
           <input placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
           {next && (
-            // Demo step 12a: pressed once per status; it counts as done only on the last one (Move to Delivered).
+            // Demo: Move to Evaluation = 2c and Move to Measurement = 2d (before ordering, as in a clinic). The later
+            // moves are 12a, which counts as done only on the last one (Move to Delivered).
             <button className="primary" disabled={busy} onClick={() => move(next)}
-              data-guide="12a" data-guide-nodone={next === 'delivered' ? undefined : ''}>
+              data-guide={next === 'evaluation' ? '2c' : next === 'measurement' ? '2d' : '12a'}
+              data-guide-nodone={['evaluation', 'measurement', 'delivered'].includes(next) ? undefined : ''}>
               Move to {STATUS_LABEL[next]}
             </button>
           )}
@@ -303,7 +305,7 @@ function BusinessCentral({ order, canRetry, onRetry }: { order: Order; canRetry:
           <div>
             <h4>The job in BC {job.data && <span className="pill">{job.data.status}</span>}</h4>
             {job.data?.status === 'Open' && (
-              <PurchasingActions patientId={order.patientId} jobNo={jobNo} size="small" guide={false} />
+              <PurchasingActions patientId={order.patientId} jobNo={jobNo} size="small" guide={false} status={order.status} />
             )}
             <Status {...job} />
             {job.data && (

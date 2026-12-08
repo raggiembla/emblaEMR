@@ -61,6 +61,14 @@ You use two browser tabs:
 *Purchasing · BC job J00025* and three buttons **🛒 Order devices**, **Consume from stock**, **Orders & devices**.
 (If they don't appear within 10 seconds, reload the page.) Write down your job no.: `J000__`.
 
+5. **(2c)** Click **Move to Evaluation** (under the status steps): the CPO evaluates the patient and decides the device.
+6. **(2d)** Click **Move to Measurement**: measuring, casting or a 3D scan.
+
+**Why before ordering:** in a clinic the physician sends the referral, the clinic opens the prescription, and the CPO
+orders parts only after the evaluation and the measurement, when the design and the L-codes are known (usually also
+after the physician has signed the order and the payer has approved it). If you press **Order devices** while the
+prescription is still in Referral or Evaluation, the EMR asks first.
+
 ## 3. Open Purchasing for this prescription (tab A)
 
 Click the blue **🛒 Order devices** (top right of the prescription page).
@@ -192,7 +200,7 @@ a **One-time purchase** up to $500 is bought as a catalog item without new maste
 ## 12. Optional: deliver the prescription
 
 1. Open the prescription (tab A: Lucie Davis → left, click its name, or **Work in Progress** → the ORD no.).
-2. **(12a)** Click **Move to Evaluation**, **Move to Measurement**, … until **Move to Delivered** (the same button each
+2. **(12a)** Click **Move to Fabrication**, **Move to Fitting**, then **Move to Delivered** (the same button each
    time; its number turns grey after Move to Delivered). Delivery asks for a serial no. for serial-tracked items
    (type e.g. `KN-2026-001`) → **(12b)** **Confirm delivery**.
 3. BC books the usage and, about 15 seconds later, invoices the payer and the patient (see DEMO.md act 1).
